@@ -150,7 +150,7 @@ class SmoothProfile(TopoToolboxAlgorithm):
 
 class Knickpoints(TopoToolboxAlgorithm):
     NAME = "knickpointfinder"
-    DISPLAY = "Knickpoint finder"
+    DISPLAY = "Knickpoint finder (lower envelope, TopoToolbox)"
     GROUP_ID = "profile"
     TAGS = "knickpoints,knickzones,lower envelope,lowerenv,profile"
     HELP = (
@@ -305,4 +305,204 @@ class LongProfile(TopoToolboxAlgorithm):
         return results
 
 
-ALGORITHMS = [SmoothProfile, Knickpoints, LongProfile]
+class Knickzones(TopoToolboxAlgorithm):
+    NAME = "knickzones"
+    DISPLAY = "Knickpoints and knickzones (χ–ksn, total variation)"
+    GROUP_ID = "profile"
+    TAGS = ("knickpoints,knickzones,ksn,chi,steepness,total variation "
+            "denoising,tvd,kz-picker,segmentation,hanging valley")
+    HELP = (
+        "<p>Finds knickzones (reaches steeper than their surroundings) and "
+        "their knickpoints (the lip, i.e. the top of the steep reach) in "
+        "χ–elevation space, and measures their size.</p>"
+        "<p><b>Method.</b> The network is split into rivers (from each "
+        "channel head down to the junction with a larger river). Along each "
+        "river the elevation (with minima imposed downstream) is resampled "
+        "at regular χ intervals and the steepness ksn = dz/dχ is denoised "
+        "with exact 1-D Total Variation Denoising (Condat 2013), which keeps "
+        "sharp changes of ksn and removes DEM noise (segmentation approach "
+        "of Gailleton et al. 2019). The <b>background ksn</b> is a running "
+        "median over a long window along the river. A <b>knickzone</b> is a "
+        "continuous reach where the denoised ksn exceeds the background.</p>"
+        "<p><b>Excess height</b> (m) = ∫(ksn − ksn_bg) dχ: the elevation "
+        "drop of the knickzone beyond what the background steepness would "
+        "produce. Only knickzones with an excess height above the minimum "
+        "are kept. Steep reaches starting at a channel head (steep "
+        "headwaters) are ignored within the given buffer.</p>"
+        "<p><b>Parameters.</b> <i>Smoothing</i>: λ = factor × noise of ksn "
+        "(estimated from the data); larger = fewer, larger knickzones. "
+        "<i>Background window</i>: should be longer than the knickzones "
+        "(default 100 cells). χ uses A0 = 1 m², so ksn has units "
+        "m<sup>2θ</sup>.</p>"
+        "<p>Outputs: knickpoints (lips), knickzones as lines, optionally all "
+        "stream nodes with denoised and background ksn, and a plot of the "
+        "longest river.</p>"
+        "<p>Condat, L. (2013) IEEE Signal Processing Letters 20(11), "
+        "1054–1057. Gailleton, B., Mudd, S. M., Clubb, F. J., Peifer, D. "
+        "and Hurst, M. D. (2019) Earth Surface Dynamics 7, 211–230. Perron, "
+        "J. T. and Royden, L. (2013) Earth Surface Processes and Landforms "
+        "38, 570–576.</p>")
+
+    def initAlgorithm(self, config=None):
+        self.add_dem()
+        self.add_stream_params()
+        self.add_number("THETA", "Concavity θ (m/n) for χ", 0.45, 0.0)
+        self.add_number("MIN_HEIGHT", "Minimum excess height of a "
+                        "knickzone (m)", 10.0, 0.0)
+        self.add_number("SMOOTHING", "Smoothing factor (λ = factor × "
+                        "noise)", 4.0, 0.0)
+        self.add_number("WINDOW", "Background window along the river "
+                        "(map units, 0 = 100 cells)", 0.0, 0.0)
+        self.add_number("HEAD_BUFFER", "Ignore knickzones whose lip is "
+                        "closer to the channel head than (map units, "
+                        "0 = 10 cells)", 0.0, 0.0, advanced=True)
+        self.add_number("DCHI", "χ sampling interval (0 = median node "
+                        "spacing)", 0.0, 0.0, advanced=True)
+        self.add_flow_params()
+        self.add_sink("OUTPUT", "Knickpoints (lips of knickzones)",
+                      SRC_POINT)
+        self.add_sink("ZONES", "Knickzones (lines)", SRC_LINE,
+                      optional=True, default_on=True)
+        self.add_sink("NODES", "Stream nodes with denoised ksn", SRC_POINT,
+                      optional=True, default_on=False)
+        self.add_file_out("PLOT", "Plot of the longest river (PNG)",
+                          "PNG files (*.png)")
+
+    ZONE_FIELDS = [("kz_id", "long"), ("river", "long"),
+                   ("excess_h", "double"), ("drop", "double"),
+                   ("length", "double"), ("ksn", "double"),
+                   ("ksn_bg", "double"), ("z_lip", "double"),
+                   ("z_base", "double"), ("chi_lip", "double"),
+                   ("chi_base", "double"), ("dist_lip", "double"),
+                   ("area_lip", "double"), ("dist_head", "double")]
+
+    def _execute(self, parameters, context, feedback):
+        tt = ttb()
+        from .. import knickzones as kzm
+        from ..io_utils import point_feature, line_feature
+        grid, crs = self.dem(parameters, context, feedback)
+        fd = self.flow(parameters, context, feedback, grid, crs)
+        s, acc = self.stream(parameters, context, feedback, grid, crs, fd)
+        if s.stream.size < 3:
+            raise QgsProcessingException("The stream network is too small.")
+        theta = self.parameterAsDouble(parameters, "THETA", context)
+        min_h = self.parameterAsDouble(parameters, "MIN_HEIGHT", context)
+        factor = self.parameterAsDouble(parameters, "SMOOTHING", context)
+        cs = float(grid.cellsize)
+        window = self.parameterAsDouble(parameters, "WINDOW", context) or \
+            100.0 * cs
+        head_buffer = self.parameterAsDouble(parameters, "HEAD_BUFFER",
+                                             context) or 10.0 * cs
+        dchi = self.parameterAsDouble(parameters, "DCHI", context)
+
+        self.check(feedback, 40, "Computing χ and stream attributes...")
+        z = np.asarray(s.ezgetnal(grid), dtype=np.float64)
+        z = np.asarray(tt.imposemin(s, z.astype(np.float32)),
+                       dtype=np.float64)
+        with np.errstate(divide="ignore", invalid="ignore"):
+            chi = np.asarray(s.chitransform(acc, a0=1.0, mn=theta,
+                                            correctcellsize=True),
+                             dtype=np.float64)
+        area = np.asarray(s.ezgetnal(acc), np.float64) * cs ** 2
+        dist = np.asarray(s.distance(), np.float64)
+        source = np.asarray(s.source)
+        target = np.asarray(s.target)
+        rivers = kzm.split_rivers(source, target, s.stream.size, area)
+        if dchi <= 0:
+            dchi = kzm.median_spacing(source, target, chi)
+        if not dchi > 0:
+            raise QgsProcessingException("Could not determine the χ "
+                                         "sampling interval.")
+        noise = kzm.noise_level(rivers, chi, z, dchi)
+        lam = factor * noise
+        feedback.pushInfo(
+            "{} rivers, χ interval {:.4g}, ksn noise {:.4g}, λ = {:.4g}, "
+            "background window {:g}, head buffer {:g}.".format(
+                len(rivers), dchi, noise, lam, window, head_buffer))
+
+        def check(fraction):
+            self.check(feedback, 50 + 30 * fraction)
+
+        self.check(feedback, 50, "Denoising ksn and detecting knickzones...")
+        zones, ksn_node, bg_node = kzm.detect(
+            rivers, chi, z, dist, dchi, lam, window, min_h, head_buffer, cs,
+            check)
+        zones.sort(key=lambda zd: -zd["excess_h"])
+        feedback.pushInfo("{} knickzone(s) with an excess height of at "
+                          "least {:g} m.".format(len(zones), min_h))
+
+        self.check(feedback, 82, "Writing outputs...")
+        xs, ys = flow_utils.node_xy(s, grid)
+        fields = make_fields(self.ZONE_FIELDS)
+
+        def values(i, zd):
+            lip, base = zd["lip"], zd["base"]
+            return [i + 1, int(zd["river"]) + 1, zd["excess_h"], zd["drop"],
+                    zd["length"], zd["ksn"], zd["ksn_bg"], float(z[lip]),
+                    float(z[base]), float(chi[lip]), float(chi[base]),
+                    float(dist[lip]), float(area[lip]), zd["dist_head"]]
+
+        results = {}
+        sink, dest = self.sink(parameters, "OUTPUT", context, fields,
+                               Qgis.WkbType.Point, crs)
+        for i, zd in enumerate(zones):
+            sink.addFeature(point_feature(fields, xs[zd["lip"]],
+                                          ys[zd["lip"]], values(i, zd)))
+        results["OUTPUT"] = dest
+        zsink, zdest = self.sink(parameters, "ZONES", context, fields,
+                                 Qgis.WkbType.LineString, crs)
+        if zsink is not None:
+            for i, zd in enumerate(zones):
+                nodes = zd["nodes"]
+                zsink.addFeature(line_feature(fields, xs[nodes], ys[nodes],
+                                              values(i, zd)))
+            results["ZONES"] = zdest
+        nals = OrderedDict()
+        nals["z"] = z
+        nals["chi"] = chi
+        nals["ksn_tvd"] = ksn_node
+        nals["ksn_bg"] = bg_node
+        nals["dist"] = dist
+        nals["area"] = area
+        nsink, ndest = self.sink(parameters, "NODES", context,
+                                 make_fields(sc.node_fields(nals)),
+                                 Qgis.WkbType.Point, crs)
+        if nsink is not None:
+            sc.write_nodes(nsink, s, grid, nals, feedback)
+            results["NODES"] = ndest
+
+        plot = self.file_path(parameters, "PLOT", context)
+        if plot:
+            longest = max(range(len(rivers)),
+                          key=lambda r: dist[rivers[r][0]] -
+                          dist[rivers[r][-1]])
+            p = rivers[longest][::-1]
+            fig, (ax1, ax2) = new_figure(width=9.0, height=8.0, nrows=2)
+            ax1.plot(chi[p], z[p], color="0.2", lw=0.8)
+            ax2.plot(chi[p], ksn_node[p], color="tab:blue", lw=1.0,
+                     label="ksn (denoised)")
+            ax2.plot(chi[p], bg_node[p], color="tab:green", lw=1.0,
+                     ls="--", label="background ksn")
+            for zd in zones:
+                if zd["river"] != longest:
+                    continue
+                nodes = zd["nodes"]
+                ax1.plot(chi[nodes], z[nodes], color="tab:red", lw=4,
+                         alpha=0.6)
+                ax1.annotate("{:.0f} m".format(zd["excess_h"]),
+                             (chi[zd["lip"]], z[zd["lip"]]), fontsize=8,
+                             xytext=(3, 3), textcoords="offset points")
+                ax2.axvspan(chi[zd["base"]], chi[zd["lip"]],
+                            color="tab:red", alpha=0.15)
+            ax1.set_ylabel("Elevation")
+            ax1.set_title("Longest river: knickzones (red) with excess "
+                          "height")
+            ax2.set_xlabel("χ (m)")
+            ax2.set_ylabel("ksn")
+            ax2.legend()
+            save_figure(fig, plot)
+            results["PLOT"] = plot
+        return results
+
+
+ALGORITHMS = [SmoothProfile, Knickpoints, Knickzones, LongProfile]

@@ -2,8 +2,8 @@
 
 An **unofficial** QGIS plugin built on
 [pytopotoolbox](https://github.com/TopoToolbox/pytopotoolbox), the Python
-version of TopoToolbox. All the scientific algorithms come from TopoToolbox (except the two
-visualisation tools, see Credits);
+version of TopoToolbox. All the scientific algorithms come from TopoToolbox (except the
+visualisation and knickzone tools, see Credits);
 this plugin only connects them to QGIS. It is not affiliated with or endorsed
 by the TopoToolbox developers. The plugin code was written with the help of an
 AI assistant (Claude).
@@ -59,14 +59,14 @@ QGIS will then offer every new version of the plugin as an update.
 * "Download DEM from OpenTopography" needs a free API key from
   opentopography.org.
 
-## Tools (55)
+## Tools (56)
 
 | Group | Algorithms |
 |---|---|
 | DEM analysis | Fill sinks, Identify flats & sills, Excess topography, Filter (mean/median/sobel/scharr/wiener/std), Gradient8, Curvature, Dilate, Erode, Evans slope, Aspect, Peak prominence, Hillshade, Z-score, Shuffle labels, Crop, Resample, Reproject, Auxiliary topography |
 | Flow | Flow accumulation, Drainage basins (raster + polygons), Outlets, Flow path from points, Flow distance, HAND, Dependence map, Influence map, Impose minimum gradient |
 | Stream network | Extract stream network (lines/nodes/raster, trunk, k-largest, upstream/downstream of, channel heads), Points of interest, Stream attribute to raster, Stream order, Stream distance, Stream gradient, ksn, Chi transform, Connected components |
-| River profiles | Smooth profiles (quantcarve, crs, crslin, imposemin), Knickpoint finder, Longitudinal profile (plot/table) |
+| River profiles | Smooth profiles (quantcarve, crs, crslin, imposemin), Knickpoint finder (TopoToolbox lower envelope), **Knickpoints and knickzones** (χ–ksn total variation denoising: lips, knickzone lines, excess height, denoised ksn), Longitudinal profile (plot/table) |
 | Point patterns | PPS on stream networks (ksdensity, rhohat) |
 | GraphFlood | GraphFlood (static/dynamic graph), Input discharge from area threshold |
 | Swath profiles | Transverse swath, Longitudinal swath, Swath distance map & centre line, Swath cells of one point, Simplify line, Rasterize path |
@@ -115,6 +115,10 @@ its authors and contributors:
 * **Topographic openness** — Ryuzo Yokoyama, Michio Shirasawa and Richard J. Pike;
   **Red Relief Image Map** — Tatsuro Chiba and co-authors (Asia Air Survey).
   These two visualisation tools are implemented in this plugin, not in TopoToolbox.
+* **Knickpoints and knickzones** — implemented in this plugin following the
+  segmentation approach of Gailleton et al. (2019), with the total variation
+  denoising algorithm of Condat (2013) and the χ transform of Perron and
+  Royden (2013).
 
 ### How to cite
 
@@ -137,6 +141,13 @@ methods (not this plugin):
   *ISPRS Archives*, XXXVII(B2), 1071–1076. The RRIM method was developed by
   Asia Air Survey Co., Ltd., which holds rights on it; check the conditions
   before commercial use.
+* For the knickzone tool: Gailleton, B., Mudd, S. M., Clubb, F. J., Peifer, D.
+  and Hurst, M. D. (2019): A segmentation approach for the reproducible
+  extraction and quantification of knickpoints from river long profiles.
+  *Earth Surface Dynamics*, 7, 211–230.
+  <https://doi.org/10.5194/esurf-7-211-2019>; Condat, L. (2013): A direct
+  algorithm for 1-D total variation denoising. *IEEE Signal Processing
+  Letters*, 20(11), 1054–1057.
 * For GraphFlood: Gailleton, B., Steer, P., Davy, P., Schwanghart, W. and
   Bernard, T. (2024): GraphFlood 1.0: an efficient algorithm to approximate 2D
   hydrodynamics for landscape evolution models. *Earth Surface Dynamics*, 12,
