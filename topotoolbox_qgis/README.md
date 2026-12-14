@@ -1,8 +1,9 @@
 # TopoToolbox for QGIS (QGIS 3.44 – 4.x)
 
-An **unofficial** QGIS plugin built entirely on
+An **unofficial** QGIS plugin built on
 [pytopotoolbox](https://github.com/TopoToolbox/pytopotoolbox), the Python
-version of TopoToolbox. All the scientific algorithms come from TopoToolbox;
+version of TopoToolbox. All the scientific algorithms come from TopoToolbox (except the two
+visualisation tools, see Credits);
 this plugin only connects them to QGIS. It is not affiliated with or endorsed
 by the TopoToolbox developers. The plugin code was written with the help of an
 AI assistant (Claude).
@@ -42,7 +43,7 @@ Python, 0.0.12) to the QGIS Processing Toolbox.
 * "Download DEM from OpenTopography" needs a free API key from
   opentopography.org.
 
-## Tools (53)
+## Tools (55)
 
 | Group | Algorithms |
 |---|---|
@@ -53,6 +54,7 @@ Python, 0.0.12) to the QGIS Processing Toolbox.
 | Point patterns | PPS on stream networks (ksdensity, rhohat) |
 | GraphFlood | GraphFlood (static/dynamic graph), Input discharge from area threshold |
 | Swath profiles | Transverse swath, Longitudinal swath, Swath distance map & centre line, Swath cells of one point, Simplify line, Rasterize path |
+| Visualization | Topographic openness (positive/negative, ridge–valley index), Red Relief Image Map (classic red RRIM or slope/openness RGB) — no SAGA needed |
 | Data | Example DEMs, OpenTopography, Random DEM, Cache manager, Grid information |
 
 All algorithms also work in Processing models, batch mode and Python
@@ -74,7 +76,7 @@ to direct pytopotoolbox calls.
 
 ## Credits
 
-All the analysis in this plugin is done by **TopoToolbox**. Full credit goes to
+Almost all the analysis in this plugin is done by **TopoToolbox**. Full credit goes to
 its authors and contributors:
 
 * **pytopotoolbox** (TopoToolbox for Python) and **libtopotoolbox** —
@@ -84,11 +86,14 @@ its authors and contributors:
   <https://github.com/TopoToolbox/libtopotoolbox> ·
   documentation: <https://topotoolbox.github.io/pytopotoolbox/>
 * **GraphFlood** — Boris Gailleton and co-authors.
+* **Topographic openness** — Ryuzo Yokoyama, Michio Shirasawa and Richard J. Pike;
+  **Red Relief Image Map** — Tatsuro Chiba and co-authors (Asia Air Survey).
+  These two visualisation tools are implemented in this plugin, not in TopoToolbox.
 
 ### How to cite
 
-If you publish results obtained with this plugin, please cite TopoToolbox (not
-this plugin):
+If you publish results obtained with this plugin, please cite the original
+methods (not this plugin):
 
 * pytopotoolbox software: <https://doi.org/10.5281/zenodo.16742408>
 * Schwanghart, W. and Scherler, D. (2014): TopoToolbox 2 – MATLAB-based
@@ -97,6 +102,15 @@ this plugin):
 * Schwanghart, W. and Kuhn, N. J. (2010): TopoToolbox: a set of Matlab
   functions for topographic analysis. *Environmental Modelling & Software*,
   25, 770–781. <https://doi.org/10.1016/j.envsoft.2009.12.002>
+* For topographic openness: Yokoyama, R., Shirasawa, M. and Pike, R. J.
+  (2002): Visualizing topography by openness: a new application of image
+  processing to digital elevation models. *Photogrammetric Engineering and
+  Remote Sensing*, 68(3), 257–265.
+* For the Red Relief Image Map: Chiba, T., Kaneta, S. and Suzuki, Y. (2008):
+  Red Relief Image Map: new visualization method for three dimensional data.
+  *ISPRS Archives*, XXXVII(B2), 1071–1076. The RRIM method was developed by
+  Asia Air Survey Co., Ltd., which holds rights on it; check the conditions
+  before commercial use.
 * For GraphFlood: Gailleton, B., Steer, P., Davy, P., Schwanghart, W. and
   Bernard, T. (2024): GraphFlood 1.0: an efficient algorithm to approximate 2D
   hydrodynamics for landscape evolution models. *Earth Surface Dynamics*, 12,

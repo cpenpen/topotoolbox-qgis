@@ -38,6 +38,7 @@ GROUPS = {
     "graphflood": "6 - GraphFlood hydrodynamics",
     "swath": "7 - Swath profiles",
     "data": "8 - Data and utilities",
+    "visual": "9 - Visualization",
 }
 
 FLAG_ADVANCED = Qgis.ProcessingParameterFlag.Advanced

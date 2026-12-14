@@ -429,6 +429,70 @@ def write_raster(path, array, transform, crs, nodata=None, data_type=None,
     return path
 
 
+def write_multiband(path, arrays, transform, crs, data_type, rgb=False,
+                    alpha=None):
+    """Write several 2-D arrays as the bands of one GeoTIFF.
+
+    ``data_type`` is Qgis.DataType.Byte or Qgis.DataType.Float32.  With
+    ``rgb`` the first three bands are tagged as red/green/blue.  ``alpha``
+    (Byte only) is an extra 0/255 band marking transparent cells.  Float32
+    outputs use NaN as NoData.
+    """
+    if not path:
+        return None
+    arrays = [np.asarray(a) for a in arrays]
+    if alpha is not None:
+        arrays.append(np.asarray(alpha))
+    shape = arrays[0].shape
+    if any(a.shape != shape for a in arrays):
+        raise QgsProcessingException("Internal error: band shapes differ")
+    np_type = _QGIS_TO_NUMPY[data_type]
+    rows, cols = shape
+    extent = extent_from_transform(transform, shape)
+    folder = os.path.dirname(path)
+    if folder and not os.path.isdir(folder):
+        os.makedirs(folder, exist_ok=True)
+    ext = os.path.splitext(path)[1].lstrip(".").lower()
+    driver = (QgsRasterFileWriter.driverForExtension(ext) if ext else "") \
+        or "GTiff"
+    writer = QgsRasterFileWriter(path)
+    writer.setOutputProviderKey("gdal")
+    writer.setOutputFormat(driver)
+    if driver == "GTiff":
+        options = ["COMPRESS=DEFLATE", "TILED=YES", "BIGTIFF=IF_SAFER",
+                   "INTERLEAVE=PIXEL"]
+        if rgb and data_type == Qgis.DataType.Byte:
+            options.append("PHOTOMETRIC=RGB")
+            if alpha is not None:
+                options.append("ALPHA=YES")
+        setter = getattr(writer, "setCreationOptions", None) or \
+            getattr(writer, "setCreateOptions")
+        setter(options)
+    provider = writer.createMultiBandRaster(
+        data_type, cols, rows, extent,
+        crs if crs is not None else QgsCoordinateReferenceSystem(),
+        len(arrays))
+    if provider is None or not provider.isValid():
+        raise QgsProcessingException(
+            "Could not create output raster '{}' (driver {}).".format(
+                path, driver))
+    if not provider.isEditable():
+        provider.setEditable(True)
+    is_float = np.issubdtype(np.dtype(np_type), np.floating)
+    for i, arr in enumerate(arrays, start=1):
+        out = np.ascontiguousarray(arr.astype(np_type))
+        block = QgsRasterBlock(data_type, cols, rows)
+        block.setData(QByteArray(out.tobytes()))
+        if not provider.writeBlock(block, i, 0, 0):
+            raise QgsProcessingException(
+                "Could not write data to '{}'.".format(path))
+        if is_float:
+            provider.setNoDataValue(i, float("nan"))
+    provider.setEditable(False)
+    del provider
+    return path
+
+
 def write_grid(path, grid, crs, nodata=None, data_type=None, feedback=None):
     return write_raster(path, np.asarray(grid.z if hasattr(grid, "z")
                                          else grid),
