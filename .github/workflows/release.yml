@@ -1,61 +1,81 @@
-# Publishes a new plugin version every time a GitHub release is published.
+# Publishes a new plugin version.
 #
 #  1. Bump "version=" in topotoolbox_qgis/metadata.txt and add a changelog line.
-#  2. On GitHub: Releases > Draft a new release > tag "vX.Y.Z" (same version)
-#     > Publish release.
+#  2. Either push a tag "vX.Y.Z" (same version), or on GitHub:
+#     Releases > Draft a new release > tag "vX.Y.Z" > Publish release.
 #
-# The workflow then
-#  * attaches topotoolbox_qgis.X.Y.Z.zip and plugins.xml to the release
-#    (plugins.xml is a QGIS plugin repository: add
-#    https://github.com/cpenpen/topotoolbox-qgis/releases/latest/download/plugins.xml
-#    in QGIS > Plugins > Settings to receive every update automatically), and
-#  * uploads the zip to plugins.qgis.org if the repository secret
-#    QGIS_PLUGIN_TOKEN exists (token created on the plugin's page on
-#    plugins.qgis.org after the first manual upload).
+# The workflow then creates the GitHub release if needed, attaches
+# topotoolbox_qgis.X.Y.Z.zip and plugins.xml to it (plugins.xml is a QGIS
+# plugin repository: add
+# https://github.com/cpenpen/topotoolbox-qgis/releases/latest/download/plugins.xml
+# in QGIS > Plugins > Settings to receive every update), and uploads the zip
+# to plugins.qgis.org if the repository secret QGIS_PLUGIN_TOKEN exists.
 name: Release plugin
 
 on:
+  push:
+    tags: ["v*"]
   release:
     types: [published]
 
 permissions:
   contents: write
 
+concurrency:
+  group: release-${{ github.event.release.tag_name || github.ref_name }}
+  cancel-in-progress: false
+
 jobs:
   release:
     runs-on: ubuntu-latest
+    env:
+      TAG: ${{ github.event.release.tag_name || github.ref_name }}
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
+          ref: ${{ github.event.release.tag_name || github.ref_name }}
 
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
 
-      - name: Install qgis-plugin-ci
-        run: pip install qgis-plugin-ci
-
       - name: Check that the tag matches metadata.txt
-        env:
-          TAG: ${{ github.event.release.tag_name }}
         run: |
           VERSION="${TAG#v}"
           META=$(grep -E '^version=' topotoolbox_qgis/metadata.txt | cut -d= -f2 | tr -d '[:space:]')
           if [ "$VERSION" != "$META" ]; then
-            echo "::error::Release tag $TAG does not match version=$META in metadata.txt"
+            echo "::error::Tag $TAG does not match version=$META in metadata.txt"
             exit 1
           fi
           echo "VERSION=$VERSION" >> "$GITHUB_ENV"
 
+      - name: Create the GitHub release if needed
+        id: rel
+        run: |
+          if ! gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            NOTES=$(grep -E "^\s*(changelog=)?$VERSION -" topotoolbox_qgis/metadata.txt | sed -E 's/^\s*(changelog=)?//' || true)
+            gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --verify-tag \
+              --title "TopoToolbox for QGIS $VERSION" --notes "${NOTES:-Version $VERSION}"
+          fi
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json assets \
+               -q '.assets[].name' | grep -qx plugins.xml; then
+            echo "::notice::$TAG already has its assets; nothing to do."
+            echo "done=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Install qgis-plugin-ci
+        if: steps.rel.outputs.done != 'true'
+        run: pip install qgis-plugin-ci
+
       - name: Package and publish
+        if: steps.rel.outputs.done != 'true'
         env:
-          TAG: ${{ github.event.release.tag_name }}
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           QGIS_PLUGIN_TOKEN: ${{ secrets.QGIS_PLUGIN_TOKEN }}
         run: |
           ARGS=(release "$VERSION" --release-tag "$TAG"
-                --github-token "$GITHUB_TOKEN" --create-plugin-repo
+                --github-token "$GH_TOKEN" --create-plugin-repo
                 --no-repository-stylesheet)
           if [ -n "$QGIS_PLUGIN_TOKEN" ]; then
             ARGS+=(--qgis-token "$QGIS_PLUGIN_TOKEN")

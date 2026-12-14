@@ -94,8 +94,8 @@ to direct pytopotoolbox calls.
 
 1. Change `version=` in `topotoolbox_qgis/metadata.txt` and add a line to
    `changelog=`.
-2. On GitHub: **Releases → Draft a new release**, create the tag `vX.Y.Z`
-   (the same version) and publish it.
+2. Push a tag `vX.Y.Z` (the same version), or on GitHub use
+   **Releases → Draft a new release**, create the tag `vX.Y.Z` and publish it.
 3. The *Release plugin* workflow attaches the plugin zip and `plugins.xml` to
    the release and, if the repository secret `QGIS_PLUGIN_TOKEN` is set,
    uploads the new version to [plugins.qgis.org](https://plugins.qgis.org).
