@@ -55,7 +55,8 @@ jobs:
           QGIS_PLUGIN_TOKEN: ${{ secrets.QGIS_PLUGIN_TOKEN }}
         run: |
           ARGS=(release "$VERSION" --release-tag "$TAG"
-                --github-token "$GITHUB_TOKEN" --create-plugin-repo)
+                --github-token "$GITHUB_TOKEN" --create-plugin-repo
+                --no-repository-stylesheet)
           if [ -n "$QGIS_PLUGIN_TOKEN" ]; then
             ARGS+=(--qgis-token "$QGIS_PLUGIN_TOKEN")
           else
