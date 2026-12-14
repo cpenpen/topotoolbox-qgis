@@ -27,6 +27,17 @@ Python, 0.0.12) to the QGIS Processing Toolbox.
 3. **Restart QGIS.**
 4. The tools are in **Processing Toolbox → TopoToolbox**.
 
+### Automatic updates
+
+Every published GitHub release also provides a QGIS plugin repository. In
+QGIS go to **Plugins → Manage and Install Plugins → Settings → Add…** and enter
+
+```
+https://github.com/cpenpen/topotoolbox-qgis/releases/latest/download/plugins.xml
+```
+
+QGIS will then offer every new version of the plugin as an update.
+
 ### Manual dependency installation (if the button fails)
 
 * **Windows (OSGeo4W / QGIS installer):** open the *OSGeo4W Shell* as
@@ -78,6 +89,16 @@ All algorithms also work in Processing models, batch mode and Python
 Tested headless on QGIS 3.44.14 (Python 3.12, Qt 5) and QGIS 4.4.0
 (Python 3.13, Qt 6): every algorithm runs, and the main results are identical
 to direct pytopotoolbox calls.
+
+## Releasing a new version (maintainers)
+
+1. Change `version=` in `topotoolbox_qgis/metadata.txt` and add a line to
+   `changelog=`.
+2. On GitHub: **Releases → Draft a new release**, create the tag `vX.Y.Z`
+   (the same version) and publish it.
+3. The *Release plugin* workflow attaches the plugin zip and `plugins.xml` to
+   the release and, if the repository secret `QGIS_PLUGIN_TOKEN` is set,
+   uploads the new version to [plugins.qgis.org](https://plugins.qgis.org).
 
 ## Credits
 

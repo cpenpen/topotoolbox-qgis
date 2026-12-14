@@ -1,0 +1,64 @@
+# Publishes a new plugin version every time a GitHub release is published.
+#
+#  1. Bump "version=" in topotoolbox_qgis/metadata.txt and add a changelog line.
+#  2. On GitHub: Releases > Draft a new release > tag "vX.Y.Z" (same version)
+#     > Publish release.
+#
+# The workflow then
+#  * attaches topotoolbox_qgis.X.Y.Z.zip and plugins.xml to the release
+#    (plugins.xml is a QGIS plugin repository: add
+#    https://github.com/cpenpen/topotoolbox-qgis/releases/latest/download/plugins.xml
+#    in QGIS > Plugins > Settings to receive every update automatically), and
+#  * uploads the zip to plugins.qgis.org if the repository secret
+#    QGIS_PLUGIN_TOKEN exists (token created on the plugin's page on
+#    plugins.qgis.org after the first manual upload).
+name: Release plugin
+
+on:
+  release:
+    types: [published]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install qgis-plugin-ci
+        run: pip install qgis-plugin-ci
+
+      - name: Check that the tag matches metadata.txt
+        env:
+          TAG: ${{ github.event.release.tag_name }}
+        run: |
+          VERSION="${TAG#v}"
+          META=$(grep -E '^version=' topotoolbox_qgis/metadata.txt | cut -d= -f2 | tr -d '[:space:]')
+          if [ "$VERSION" != "$META" ]; then
+            echo "::error::Release tag $TAG does not match version=$META in metadata.txt"
+            exit 1
+          fi
+          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+
+      - name: Package and publish
+        env:
+          TAG: ${{ github.event.release.tag_name }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          QGIS_PLUGIN_TOKEN: ${{ secrets.QGIS_PLUGIN_TOKEN }}
+        run: |
+          ARGS=(release "$VERSION" --release-tag "$TAG"
+                --github-token "$GITHUB_TOKEN" --create-plugin-repo)
+          if [ -n "$QGIS_PLUGIN_TOKEN" ]; then
+            ARGS+=(--qgis-token "$QGIS_PLUGIN_TOKEN")
+          else
+            echo "::notice::QGIS_PLUGIN_TOKEN not set: not uploading to plugins.qgis.org"
+          fi
+          qgis-plugin-ci "${ARGS[@]}"

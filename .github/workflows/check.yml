@@ -1,0 +1,27 @@
+# Quick check on every push: syntax/lint and that the plugin can be packaged.
+name: Check plugin
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install pyflakes qgis-plugin-ci
+      - run: python -m pyflakes topotoolbox_qgis
+      - name: Package
+        run: |
+          VERSION=$(grep -E '^version=' topotoolbox_qgis/metadata.txt | cut -d= -f2 | tr -d '[:space:]')
+          qgis-plugin-ci package "$VERSION"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: topotoolbox_qgis-plugin
+          path: topotoolbox_qgis.*.zip
