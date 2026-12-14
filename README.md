@@ -1,6 +1,11 @@
 # topotoolbox-qgis — TopoToolbox for QGIS (QGIS 3.44 – 4.x)
 
-this is a claude vibecoding tool for Qgis based entirely on py-topotoolbox from https://github.com/TopoToolbox/pytopotoolbox
+An **unofficial** QGIS plugin built entirely on
+[pytopotoolbox](https://github.com/TopoToolbox/pytopotoolbox), the Python
+version of TopoToolbox. All the scientific algorithms come from TopoToolbox;
+this plugin only connects them to QGIS. It is not affiliated with or endorsed
+by the TopoToolbox developers. The plugin code was written with the help of an
+AI assistant (Claude).
 
 > **Download:** get [`dist/topotoolbox_qgis.zip`](dist/topotoolbox_qgis.zip)
 > and install it with *Install from ZIP*. (GitHub's "Download ZIP" button
@@ -72,6 +77,39 @@ Tested headless on QGIS 3.44.14 (Python 3.12, Qt 5) and QGIS 4.4.0
 (Python 3.13, Qt 6): every algorithm runs, and the main results are identical
 to direct pytopotoolbox calls.
 
+## Credits
+
+All the analysis in this plugin is done by **TopoToolbox**. Full credit goes to
+its authors and contributors:
+
+* **pytopotoolbox** (TopoToolbox for Python) and **libtopotoolbox** —
+  Wolfgang Schwanghart, Dirk Scherler, Will Kearney, Theo Bringezu and the
+  [TopoToolbox contributors](https://github.com/TopoToolbox/pytopotoolbox/graphs/contributors).
+  <https://github.com/TopoToolbox/pytopotoolbox> ·
+  <https://github.com/TopoToolbox/libtopotoolbox> ·
+  documentation: <https://topotoolbox.github.io/pytopotoolbox/>
+* **GraphFlood** — Boris Gailleton and co-authors.
+
+### How to cite
+
+If you publish results obtained with this plugin, please cite TopoToolbox (not
+this plugin):
+
+* pytopotoolbox software: <https://doi.org/10.5281/zenodo.16742408>
+* Schwanghart, W. and Scherler, D. (2014): TopoToolbox 2 – MATLAB-based
+  software for topographic analysis and modeling in Earth surface sciences.
+  *Earth Surface Dynamics*, 2, 1–7. <https://doi.org/10.5194/esurf-2-1-2014>
+* Schwanghart, W. and Kuhn, N. J. (2010): TopoToolbox: a set of Matlab
+  functions for topographic analysis. *Environmental Modelling & Software*,
+  25, 770–781. <https://doi.org/10.1016/j.envsoft.2009.12.002>
+* For GraphFlood: Gailleton, B., Steer, P., Davy, P., Schwanghart, W. and
+  Bernard, T. (2024): GraphFlood 1.0: an efficient algorithm to approximate 2D
+  hydrodynamics for landscape evolution models. *Earth Surface Dynamics*, 12,
+  1295–1313. <https://doi.org/10.5194/esurf-12-1295-2024>
+
+Please check the [pytopotoolbox repository](https://github.com/TopoToolbox/pytopotoolbox)
+for the current recommended citation.
+
 ## License
 
-GPL-3.0 (same as pytopotoolbox).
+GPL-3.0, the same license as pytopotoolbox.
