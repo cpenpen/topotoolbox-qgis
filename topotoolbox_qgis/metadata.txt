@@ -1,0 +1,23 @@
+[general]
+name=TopoToolbox
+qgisMinimumVersion=3.44
+qgisMaximumVersion=4.99
+supportsQt6=True
+description=Topographic and geomorphic analysis of DEMs with pytopotoolbox (TopoToolbox for Python): flow routing, drainage basins, stream networks, chi, ksn, knickpoints, river profile smoothing, swath profiles, GraphFlood and more.
+about=Processing provider that exposes the tools of pytopotoolbox (https://github.com/TopoToolbox/pytopotoolbox) in the QGIS Processing Toolbox: DEM analysis (fill sinks, flats, excess topography, gradient, curvature, Evans slope, aspect, hillshade, prominence, filters, morphology, crop, resample, reproject), flow routing (flow accumulation, drainage basins, outlets, flow paths, flow distance, HAND, dependence/influence maps, imposemin), stream networks (extraction with trunk/k-largest/upstream/downstream/edge options, stream order, distances, gradient, ksn, chi, connected components, points of interest), river profiles (quantcarve, crs, crslin, knickpoint finder, profile plots), point patterns on streams (PPS, ksdensity, rhohat), GraphFlood hydrodynamics, swath profiles and data tools (example DEMs, OpenTopography, random DEMs).
+
+    Requires the Python package "topotoolbox" (numpy >= 2). Use Plugins > TopoToolbox > Install / check Python dependencies to install it with pip.
+version=1.0.0
+author=TopoToolbox QGIS plugin contributors
+email=noreply@example.com
+tags=topotoolbox,geomorphology,dem,hydrology,flow accumulation,drainage basin,stream network,river profile,chi,ksn,knickpoint,swath,graphflood,processing
+homepage=https://topotoolbox.github.io/pytopotoolbox/
+repository=https://github.com/TopoToolbox/pytopotoolbox
+tracker=https://github.com/TopoToolbox/pytopotoolbox/issues
+category=Analysis
+icon=icons/topotoolbox.svg
+experimental=False
+deprecated=False
+hasProcessingProvider=yes
+server=False
+changelog=1.0.0 - First release: all pytopotoolbox 0.0.12 tools as Processing algorithms, QGIS 3.44 (Qt5) to 4.x (Qt6).
