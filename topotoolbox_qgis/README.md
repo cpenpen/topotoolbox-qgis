@@ -1,4 +1,4 @@
-# TopoToolbox for QGIS (QGIS 3.44 – 4.x)
+# topotoolbox-qgis — TopoToolbox for QGIS (QGIS 3.44 – 4.x)
 
 An **unofficial** QGIS plugin built on
 [pytopotoolbox](https://github.com/TopoToolbox/pytopotoolbox), the Python
@@ -8,6 +8,11 @@ this plugin only connects them to QGIS. It is not affiliated with or endorsed
 by the TopoToolbox developers. The plugin code was written with the help of an
 AI assistant (Claude).
 
+> **Download:** get [`dist/topotoolbox_qgis.zip`](dist/topotoolbox_qgis.zip)
+> and install it with *Install from ZIP*. (GitHub's "Download ZIP" button
+> **cannot** be installed directly; the plugin source is in the
+> `topotoolbox_qgis/` folder.)
+
 A QGIS Processing plugin that brings **all the tools** of
 [pytopotoolbox](https://github.com/TopoToolbox/pytopotoolbox) (TopoToolbox for
 Python, 0.0.12) to the QGIS Processing Toolbox.
@@ -15,19 +20,48 @@ Python, 0.0.12) to the QGIS Processing Toolbox.
 ## Installation
 
 1. QGIS → **Plugins → Manage and Install Plugins → Install from ZIP** →
-   select `topotoolbox_qgis.zip` → *Install Plugin*.
+   select `dist/topotoolbox_qgis.zip` → *Install Plugin*.
 2. If the Python library is missing, a message appears. Click **Install**, or
    use **Plugins → TopoToolbox → Install / check Python dependencies** →
    *Install / update dependencies* (needs internet access; runs `pip`).
 3. **Restart QGIS.**
 4. The tools are in **Processing Toolbox → TopoToolbox**.
 
+### macOS notes
+
+* **Safari unzips downloads automatically**, so there is no zip file to pick
+  in *Install from ZIP*. Either use the plugin repository below (recommended),
+  download the zip with another browser, or right-click the link →
+  *Download Linked File* and turn off Safari → Settings → General →
+  *Open "safe" files after downloading*.
+* The dependencies are installed into your user folder
+  (`~/Library/Python/3.x` or `~/.local`), never into the signed `QGIS.app`.
+
+### Automatic updates
+
+Every published GitHub release also provides a QGIS plugin repository. In
+QGIS go to **Plugins → Manage and Install Plugins → Settings → Add…** and enter
+
+```
+https://github.com/cpenpen/topotoolbox-qgis/releases/latest/download/plugins.xml
+```
+
+QGIS will then offer every new version of the plugin as an update.
+
 ### Manual dependency installation (if the button fails)
 
 * **Windows (OSGeo4W / QGIS installer):** open the *OSGeo4W Shell* as
   administrator and run `python -m pip install topotoolbox opensimplex`
-* **macOS (official QGIS.app):**
-  `/Applications/QGIS.app/Contents/MacOS/bin/python3 -m pip install --user topotoolbox opensimplex`
+* **macOS (QGIS.app):** the app usually has no separate `python3` program,
+  so the dialog runs pip *inside* QGIS. To do it by hand, open
+  **Plugins → Python Console** and paste the lines shown by the dialog, e.g.
+
+  ```python
+  from pip._internal.cli.main import main as pip
+  pip(['install', '--user', '--only-binary', ':all:', 'topotoolbox', 'opensimplex'])
+  ```
+
+  (if QGIS ships numpy 1.x the dialog shows a two-line variant that keeps it).
 * **Linux:** `python3 -m pip install --user topotoolbox opensimplex`
   (on Debian/Ubuntu you may need `--break-system-packages`)
 * **conda:** `pip install topotoolbox opensimplex` inside the QGIS environment.
@@ -38,8 +72,13 @@ Python, 0.0.12) to the QGIS Processing Toolbox.
   3.13**. If your QGIS runs Python 3.14, pip will try to compile it (this
   needs a C/C++ compiler and CMake). The Python version is shown in
   *Install / check Python dependencies*.
-* It requires **numpy ≥ 2**. If QGIS ships numpy 1.x, the dialog warns you
-  before installing numpy 2.
+* It declares **numpy ≥ 2**. QGIS builds that ship numpy 1.24 – 1.26 (for
+  example QGIS 3.44 for macOS) keep their numpy: the plugin installs
+  topotoolbox in a numpy-1 compatibility mode instead, because upgrading numpy
+  would break GDAL and other libraries inside QGIS.
+* **Python 3.9** (old macOS QGIS packages): topotoolbox cannot be installed
+  at all (it needs Python ≥ 3.10). Use a recent QGIS build (Python 3.11 –
+  3.13) or QGIS from conda-forge.
 * "Download DEM from OpenTopography" needs a free API key from
   opentopography.org.
 
@@ -78,6 +117,16 @@ All algorithms also work in Processing models, batch mode and Python
 Tested headless on QGIS 3.44.14 (Python 3.12, Qt 5) and QGIS 4.4.0
 (Python 3.13, Qt 6): every algorithm runs, and the main results are identical
 to direct pytopotoolbox calls.
+
+## Releasing a new version (maintainers)
+
+1. Change `version=` in `topotoolbox_qgis/metadata.txt` and add a line to
+   `changelog=`.
+2. Push a tag `vX.Y.Z` (the same version), or on GitHub use
+   **Releases → Draft a new release**, create the tag `vX.Y.Z` and publish it.
+3. The *Release plugin* workflow attaches the plugin zip and `plugins.xml` to
+   the release and, if the repository secret `QGIS_PLUGIN_TOKEN` is set,
+   uploads the new version to [plugins.qgis.org](https://plugins.qgis.org).
 
 ## Credits
 

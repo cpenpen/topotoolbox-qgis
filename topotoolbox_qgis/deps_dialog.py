@@ -1,8 +1,15 @@
 # -*- coding: utf-8 -*-
 """Dialog that shows the dependency status and installs them with pip."""
 
-from qgis.PyQt.QtCore import QProcess, QProcessEnvironment
-from qgis.PyQt.QtGui import QFontDatabase
+import sys
+
+from qgis.PyQt.QtCore import (
+    QProcess,
+    QProcessEnvironment,
+    QThread,
+    pyqtSignal,
+)
+from qgis.PyQt.QtGui import QFontDatabase, QTextCursor
 from qgis.PyQt.QtWidgets import (
     QDialog,
     QDialogButtonBox,
@@ -15,6 +22,21 @@ from qgis.PyQt.QtWidgets import (
 from . import deps
 
 
+class _InProcessPip(QThread):
+    """Runs pip inside QGIS (when there is no separate python executable)."""
+
+    output = pyqtSignal(str)
+    done = pyqtSignal(int)
+
+    def __init__(self, args, parent=None):
+        super().__init__(parent)
+        self.args = args
+
+    def run(self):
+        code = deps.run_pip_in_process(self.args, self.output.emit)
+        self.done.emit(int(code))
+
+
 class DependencyDialog(QDialog):
 
     def __init__(self, parent=None):
@@ -22,7 +44,9 @@ class DependencyDialog(QDialog):
         self.setWindowTitle("TopoToolbox - Python dependencies")
         self.resize(760, 520)
         self.process = None
+        self.thread = None
         self.python = None
+        self.steps = []
 
         layout = QVBoxLayout(self)
         self.label = QLabel()
@@ -67,44 +91,97 @@ class DependencyDialog(QDialog):
     def append(self, text):
         self.text.appendPlainText(text.rstrip("\n"))
 
+    def busy(self):
+        return self.process is not None or self.thread is not None
+
     def install(self):
-        if self.process is not None:
+        if self.busy():
             return
-        self.python = deps.python_interpreter()
-        if not self.python:
-            QMessageBox.warning(
-                self, "TopoToolbox",
-                "Could not find the Python executable used by QGIS.\n\n" +
-                deps.manual_install_hint())
+        problem = deps.python_problem()
+        if problem and sys.version_info[:2] < deps.MIN_PYTHON:
+            QMessageBox.warning(self, "TopoToolbox", problem)
+            self.append("\n" + problem)
             return
-        npv = deps.numpy_version()
-        if npv and deps._version_tuple(npv) < deps.MIN_NUMPY:
+        if problem:
             answer = QMessageBox.question(
-                self, "TopoToolbox",
-                "QGIS uses numpy {}. topotoolbox needs numpy 2, so pip will "
-                "install numpy 2 for your user. Other plugins or GDAL tools "
-                "compiled against numpy 1 may stop working.\n\nContinue?"
-                .format(npv),
+                self, "TopoToolbox", problem + "\n\nTry anyway?",
                 QMessageBox.StandardButton.Yes |
                 QMessageBox.StandardButton.No)
             if answer != QMessageBox.StandardButton.Yes:
                 return
-        cmd = deps.pip_command(self.python, include_optional=True,
-                               upgrade=deps.is_available())
+        self.append("\nLooking for the Python executable used by QGIS...")
+        self.python = deps.python_interpreter()
+        in_process = False
+        if not self.python:
+            if not deps.inprocess_pip_available():
+                QMessageBox.warning(
+                    self, "TopoToolbox",
+                    "Could not find the Python executable used by QGIS, and "
+                    "pip is not available inside QGIS.\n\n" +
+                    deps.manual_install_hint())
+                return
+            in_process = True
+            self.append("No separate python executable (normal for the "
+                        "macOS QGIS.app): pip runs inside QGIS. QGIS may be "
+                        "slow to respond until it finishes.")
+        if deps.numpy1_mode():
+            self.append(
+                "QGIS ships numpy {}: it is kept (upgrading it would break "
+                "GDAL and other QGIS libraries) and topotoolbox is installed "
+                "in numpy-1 compatibility mode.".format(deps.numpy_version()))
+        self.steps = [(in_process, args) for args in deps.pip_install_args(
+            upgrade=deps.is_available(), in_process=in_process)]
+        self.install_button.setEnabled(False)
+        self.refresh_button.setEnabled(False)
+        self._next_step()
+
+    def _next_step(self):
+        if not self.steps:
+            self._done(True)
+            return
+        in_process, args = self.steps.pop(0)
+        if in_process:
+            self.append("\n$ pip " + " ".join(args) + "   (inside QGIS)\n")
+            self.thread = _InProcessPip(args, self)
+            self.thread.output.connect(self.append_raw)
+            self.thread.done.connect(self._thread_done)
+            self.thread.start()
+            return
+        cmd = [self.python, "-m", "pip"] + args
         self.append("\n$ " + " ".join(cmd) + "\n")
         self.process = QProcess(self)
         env = QProcessEnvironment.systemEnvironment()
         env.insert("PYTHONIOENCODING", "utf-8")
         env.insert("PIP_DISABLE_PIP_VERSION_CHECK", "1")
+        env.insert("PIP_NO_INPUT", "1")
         self.process.setProcessEnvironment(env)
         self.process.setProcessChannelMode(
             QProcess.ProcessChannelMode.MergedChannels)
         self.process.readyReadStandardOutput.connect(self._read_output)
         self.process.finished.connect(self._finished)
         self.process.errorOccurred.connect(self._error)
-        self.install_button.setEnabled(False)
-        self.refresh_button.setEnabled(False)
         self.process.start(cmd[0], cmd[1:])
+
+    def append_raw(self, text):
+        cursor = self.text.textCursor()
+        cursor.movePosition(QTextCursor.MoveOperation.End)
+        cursor.insertText(text)
+        self.text.setTextCursor(cursor)
+        self.text.ensureCursorVisible()
+
+    def _thread_done(self, code):
+        thread, self.thread = self.thread, None
+        if thread is not None:
+            thread.wait()
+            thread.deleteLater()
+        self._step_finished(code == 0)
+
+    def _step_finished(self, ok):
+        if ok:
+            self._next_step()
+        else:
+            self.steps = []
+            self._done(False)
 
     def _read_output(self):
         if self.process is None:
@@ -115,11 +192,16 @@ class DependencyDialog(QDialog):
     def _error(self, error):
         if error == QProcess.ProcessError.FailedToStart:
             self.append("Could not start {}".format(self.python))
+            self.process = None
+            self.steps = []
             self._done(False)
 
     def _finished(self, code, status=None):
-        ok = (code == 0)
-        self._done(ok)
+        if self.process is None:
+            return
+        self._read_output()
+        self.process = None
+        self._step_finished(code == 0)
 
     def _done(self, ok):
         self.process = None
@@ -140,6 +222,11 @@ class DependencyDialog(QDialog):
                         "\n\n" + deps.manual_install_hint())
 
     def reject(self):
+        if self.thread is not None:
+            QMessageBox.information(
+                self, "TopoToolbox",
+                "Please wait until the installation has finished.")
+            return
         if self.process is not None:
             self.process.kill()
             self.process.waitForFinished(3000)
