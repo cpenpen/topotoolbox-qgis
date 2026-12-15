@@ -348,6 +348,7 @@ class ChiTransform(_StreamNalAlgorithm):
         self.add_raster("K_RASTER", "Erodibility K raster (optional, gives "
                         "response time)", optional=True, advanced=True)
         self.add_file_out("PLOT", "Chi plot (PNG)", "PNG files (*.png)")
+        self.add_file_out("PLOT_CSV", "Plot data (CSV)", "CSV files (*.csv)")
 
     def specific_nals(self, parameters, context, feedback, s, grid, acc,
                       crs):
@@ -363,6 +364,15 @@ class ChiTransform(_StreamNalAlgorithm):
             a0=self.parameterAsDouble(parameters, "A0", context),
             mn=self.parameterAsDouble(parameters, "MN", context),
             k_grid=kgrid)
+        csv_path = self.file_path(parameters, "PLOT_CSV", context)
+        if csv_path:
+            from collections import OrderedDict
+            from .plotting import write_csv, node_columns
+            write_csv(csv_path, node_columns(s, grid, OrderedDict([
+                ("network", nals["network"]), ("dist", nals["dist"]),
+                ("chi", nals["chi"]), ("z", nals["z"]),
+                ("area", nals["area"])])))
+            self._plot_csv = csv_path
         plot = self.file_path(parameters, "PLOT", context)
         if plot:
             from .plotting import new_figure, save_figure
@@ -378,9 +388,12 @@ class ChiTransform(_StreamNalAlgorithm):
 
     def _execute(self, parameters, context, feedback):
         self._plot = None
+        self._plot_csv = None
         results = super()._execute(parameters, context, feedback)
         if self._plot:
             results["PLOT"] = self._plot
+        if self._plot_csv:
+            results["PLOT_CSV"] = self._plot_csv
         return results
 
 

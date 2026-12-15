@@ -73,6 +73,11 @@ QGIS will then offer every new version of the plugin as an update.
 | Visualization | Topographic openness (positive/negative, ridge–valley index), Red Relief Image Map (classic red RRIM or slope/openness RGB) — no SAGA needed |
 | Data | Example DEMs, OpenTopography, Random DEM, Cache manager, Grid information |
 
+Every tool that draws a plot (PPS, smooth profiles, knickpoint finder,
+longitudinal profile, knickzones, chi transform, transverse and longitudinal
+swath) can also save the plotted data as a CSV file (optional output *Plot
+data (CSV)*).
+
 All algorithms also work in Processing models, batch mode and Python
 (`processing.run("topotoolbox:fillsinks", {...})`).
 

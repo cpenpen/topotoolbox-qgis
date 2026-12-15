@@ -9,7 +9,7 @@ from qgis.core import Qgis, QgsProcessingException
 
 from .base import TopoToolboxAlgorithm, SRC_POINT, SRC_LINE, SRC_VECTOR
 from . import stream_common as sc
-from .plotting import new_figure, save_figure
+from .plotting import new_figure, save_figure, write_csv, node_columns
 from ..io_utils import (ttb, make_fields, table_feature,
                         py_value)
 from .. import flow_utils
@@ -68,6 +68,7 @@ class SmoothProfile(TopoToolboxAlgorithm):
         self.add_raster_out("DEM_OUT", "DEM with smoothed streams burnt in",
                             optional=True, default_on=False)
         self.add_file_out("PLOT", "Profile plot (PNG)", "PNG files (*.png)")
+        self.add_file_out("PLOT_CSV", "Plot data (CSV)", "CSV files (*.csv)")
 
     def _execute(self, parameters, context, feedback):
         tt = ttb()
@@ -134,6 +135,12 @@ class SmoothProfile(TopoToolboxAlgorithm):
         if lsink is not None:
             sc.write_lines(lsink, s, grid, nals, "links", feedback)
             results["LINES"] = ldest
+        csv_path = self.file_path(parameters, "PLOT_CSV", context)
+        if csv_path:
+            write_csv(csv_path, node_columns(s, grid, OrderedDict([
+                ("network", nals["network"]), ("dist", nals["dist"]),
+                ("z", z), ("zs", zs), ("dz", zs - z)])))
+            results["PLOT_CSV"] = csv_path
         plot = self.file_path(parameters, "PLOT", context)
         if plot:
             fig, ax = new_figure()
@@ -174,6 +181,7 @@ class Knickpoints(TopoToolboxAlgorithm):
                       SRC_POINT, optional=True, default_on=False)
         self.add_file_out("PLOT", "Profile plot with knickpoints (PNG)",
                           "PNG files (*.png)")
+        self.add_file_out("PLOT_CSV", "Plot data (CSV)", "CSV files (*.csv)")
 
     def _execute(self, parameters, context, feedback):
         tt = ttb()
@@ -213,6 +221,14 @@ class Knickpoints(TopoToolboxAlgorithm):
         if nsink is not None:
             sc.write_nodes(nsink, s, grid, nals, feedback)
             results["NODES"] = ndest
+        csv_path = self.file_path(parameters, "PLOT_CSV", context)
+        if csv_path:
+            cols = OrderedDict([("network", nals["network"]),
+                                ("dist", nals["dist"]), ("z", z),
+                                ("zi", zi), ("zle", zle),
+                                ("knickpoint", kn.astype(np.int64))])
+            write_csv(csv_path, node_columns(s, grid, cols))
+            results["PLOT_CSV"] = csv_path
         plot = self.file_path(parameters, "PLOT", context)
         if plot:
             fig, ax = new_figure()
@@ -252,6 +268,7 @@ class LongProfile(TopoToolboxAlgorithm):
         self.add_flow_params()
         self.add_file_out("PLOT", "Profile plot (PNG)", "PNG files (*.png)",
                           optional=False)
+        self.add_file_out("PLOT_CSV", "Plot data (CSV)", "CSV files (*.csv)")
         self.add_sink("TABLE", "Profile table", SRC_VECTOR, optional=True,
                       default_on=True)
 
@@ -267,6 +284,16 @@ class LongProfile(TopoToolboxAlgorithm):
             a0=self.parameterAsDouble(parameters, "A0", context),
             mn=self.parameterAsDouble(parameters, "MN", context))
         results = {}
+        csv_path = self.file_path(parameters, "PLOT_CSV", context)
+        if csv_path:
+            factor = 1000.0 if dunit == "km" else 1.0
+            write_csv(csv_path, node_columns(s, grid, OrderedDict([
+                ("network", nals["network"]),
+                ("dist", nals["dist"]),
+                ("dist_" + dunit, nals["dist"] / factor),
+                ("chi", nals["chi"]), ("z", nals["z"]),
+                ("area", nals["area"])])))
+            results["PLOT_CSV"] = csv_path
         plot = self.file_path(parameters, "PLOT", context)
         if plot:
             fig, ax = new_figure()
@@ -367,6 +394,7 @@ class Knickzones(TopoToolboxAlgorithm):
                       optional=True, default_on=False)
         self.add_file_out("PLOT", "Plot of the longest river (PNG)",
                           "PNG files (*.png)")
+        self.add_file_out("PLOT_CSV", "Plot data (CSV)", "CSV files (*.csv)")
 
     ZONE_FIELDS = [("kz_id", "long"), ("river", "long"),
                    ("excess_h", "double"), ("drop", "double"),
@@ -471,11 +499,41 @@ class Knickzones(TopoToolboxAlgorithm):
             sc.write_nodes(nsink, s, grid, nals, feedback)
             results["NODES"] = ndest
 
+        longest = max(range(len(rivers)),
+                      key=lambda r: dist[rivers[r][0]] -
+                      dist[rivers[r][-1]])
+        csv_path = self.file_path(parameters, "PLOT_CSV", context)
+        if csv_path:
+            # every river (downstream first); "longest" marks the plotted one
+            zone_of = {}
+            for i, zd in enumerate(zones):
+                for nd in zd["nodes"][1:]:
+                    zone_of[(zd["river"], int(nd))] = i + 1
+            cols = OrderedDict((k, []) for k in (
+                "river", "longest", "node", "x", "y", "dist", "chi", "z",
+                "ksn_tvd", "ksn_bg", "kz_id"))
+            for rid, path in enumerate(rivers):
+                for j, nd in enumerate(path[::-1].tolist()):
+                    # the first node (outlet or junction with a larger
+                    # river) has no interval of this river below it
+                    own = j > 0
+                    cols["river"].append(rid + 1)
+                    cols["longest"].append(int(rid == longest))
+                    cols["node"].append(nd)
+                    cols["x"].append(float(xs[nd]))
+                    cols["y"].append(float(ys[nd]))
+                    cols["dist"].append(float(dist[nd]))
+                    cols["chi"].append(float(chi[nd]))
+                    cols["z"].append(float(z[nd]))
+                    cols["ksn_tvd"].append(float(ksn_node[nd]) if own
+                                           else float("nan"))
+                    cols["ksn_bg"].append(float(bg_node[nd]) if own
+                                          else float("nan"))
+                    cols["kz_id"].append(zone_of.get((rid, nd), 0))
+            write_csv(csv_path, cols)
+            results["PLOT_CSV"] = csv_path
         plot = self.file_path(parameters, "PLOT", context)
         if plot:
-            longest = max(range(len(rivers)),
-                          key=lambda r: dist[rivers[r][0]] -
-                          dist[rivers[r][-1]])
             p = rivers[longest][::-1]
             fig, (ax1, ax2) = new_figure(width=9.0, height=8.0, nrows=2)
             ax1.plot(chi[p], z[p], color="0.2", lw=0.8)

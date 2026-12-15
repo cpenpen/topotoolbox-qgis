@@ -1,6 +1,8 @@
 # -*- coding: utf-8 -*-
 """Swath profile algorithms (topotoolbox.swath)."""
 
+from collections import OrderedDict
+
 import numpy as np
 
 from qgis.core import (
@@ -13,7 +15,7 @@ from qgis.core import (
 )
 
 from .base import TopoToolboxAlgorithm, SRC_POINT, SRC_LINE, SRC_VECTOR
-from .plotting import new_figure, save_figure
+from .plotting import new_figure, save_figure, write_csv
 from ..io_utils import (ttb, make_fields, py_value, point_feature,
                         line_feature, table_feature, pixel_centers,
                         lines_from_source, apply_inverse)
@@ -147,6 +149,7 @@ class TransverseSwath(_SwathBase):
         self.add_raster_out("DISTANCE", "Signed distance map", optional=True,
                             default_on=False)
         self.add_file_out("PLOT", "Swath plot (PNG)", "PNG files (*.png)")
+        self.add_file_out("PLOT_CSV", "Plot data (CSV)", "CSV files (*.csv)")
 
     def _execute(self, parameters, context, feedback):
         tt = ttb()
@@ -179,6 +182,7 @@ class TransverseSwath(_SwathBase):
         fields = make_fields(spec)
         sink, dest = self.sink(parameters, "OUTPUT", context, fields,
                                Qgis.WkbType.NoGeometry, crs)
+        table_rows = []
         for i in range(len(sw)):
             vals = [sw.distances[i], sw.means[i], sw.stddevs[i], sw.mins[i],
                     sw.maxs[i], sw.counts[i]]
@@ -186,10 +190,18 @@ class TransverseSwath(_SwathBase):
                 vals += [sw.medians[i], sw.q1[i], sw.q3[i]]
             if sw.percentiles:
                 vals += [sw.percentiles[p][i] for p in sw.percentiles]
+            table_rows.append(vals)
             sink.addFeature(table_feature(fields, [
                 py_value(v, k) for v, (_, k) in zip(vals, spec)]))
         results = {"OUTPUT": dest}
         self.write(results, parameters, context, "DISTANCE", dmap, grid, crs)
+        csv_path = self.file_path(parameters, "PLOT_CSV", context)
+        if csv_path:
+            cols = OrderedDict()
+            for j, (name, _) in enumerate(spec):
+                cols[name] = [row[j] for row in table_rows]
+            write_csv(csv_path, cols)
+            results["PLOT_CSV"] = csv_path
         plot = self.file_path(parameters, "PLOT", context)
         if plot:
             fig, ax = new_figure()
@@ -244,6 +256,7 @@ class LongitudinalSwath(_SwathBase):
         self.add_sink("OUTPUT", "Longitudinal swath (track points)",
                       SRC_POINT)
         self.add_file_out("PLOT", "Swath plot (PNG)", "PNG files (*.png)")
+        self.add_file_out("PLOT_CSV", "Plot data (CSV)", "CSV files (*.csv)")
 
     def _execute(self, parameters, context, feedback):
         tt = ttb()
@@ -294,6 +307,24 @@ class LongitudinalSwath(_SwathBase):
             sink.addFeature(point_feature(fields, xs[i], ys[i], [
                 py_value(v, k) for v, (_, k) in zip(vals, spec)]))
         results = {"OUTPUT": dest}
+        csv_path = self.file_path(parameters, "PLOT_CSV", context)
+        if csv_path:
+            cols = OrderedDict()
+            cols["point"] = [i * skip for i in range(len(sw))]
+            cols["x"] = xs
+            cols["y"] = ys
+            cols["distance"] = d
+            for name in ("means", "stddevs", "mins", "maxs", "counts",
+                         "medians", "q1", "q3"):
+                label = {"means": "mean", "stddevs": "std", "mins": "min",
+                         "maxs": "max", "counts": "count",
+                         "medians": "median"}.get(name, name)
+                cols[label] = list(getattr(sw, name))
+            if sw.percentiles:
+                for p in sw.percentiles:
+                    cols["p{}".format(p)] = list(sw.percentiles[p])
+            write_csv(csv_path, cols)
+            results["PLOT_CSV"] = csv_path
         plot = self.file_path(parameters, "PLOT", context)
         if plot:
             fig, ax = new_figure()

@@ -1,13 +1,15 @@
 # -*- coding: utf-8 -*-
 """Point patterns on stream networks (PPS)."""
 
+from collections import OrderedDict
+
 import numpy as np
 
 from qgis.core import (Qgis, QgsProcessingException,
                        QgsProcessingOutputNumber)
 
 from .base import TopoToolboxAlgorithm, SRC_POINT, SRC_VECTOR
-from .plotting import new_figure, save_figure
+from .plotting import new_figure, save_figure, write_csv
 from ..io_utils import (ttb, make_fields, point_feature, table_feature,
                         py_value, points_from_source)
 from .. import flow_utils
@@ -53,6 +55,7 @@ class PointPatternOnStreams(TopoToolboxAlgorithm):
         self.add_sink("SNAPPED", "Snapped points", SRC_POINT)
         self.add_sink("TABLE", "Density and intensity table", SRC_VECTOR)
         self.add_file_out("PLOT", "Plot (PNG)", "PNG files (*.png)")
+        self.add_file_out("PLOT_CSV", "Plot data (CSV)", "CSV files (*.csv)")
         self.addOutput(QgsProcessingOutputNumber("NPOINTS",
                                                  "Number of points"))
         self.addOutput(QgsProcessingOutputNumber("TLENGTH",
@@ -170,6 +173,13 @@ class PointPatternOnStreams(TopoToolboxAlgorithm):
                 py_value(rhol[i], "double"), py_value(rhou[i], "double")]))
         results["TABLE"] = tdest
 
+        csv_path = self.file_path(parameters, "PLOT_CSV", context)
+        if csv_path:
+            write_csv(csv_path, OrderedDict([
+                ("covariate", x),
+                ("density_points", n), ("density_network", nbk),
+                ("rho", rho), ("rho_lower", rhol), ("rho_upper", rhou)]))
+            results["PLOT_CSV"] = csv_path
         plot = self.file_path(parameters, "PLOT", context)
         if plot:
             fig, (ax1, ax2) = new_figure(9.0, 7.0, 2, 1)
