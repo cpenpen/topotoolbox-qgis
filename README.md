@@ -3,7 +3,7 @@
 An **unofficial** QGIS plugin built on
 [pytopotoolbox](https://github.com/TopoToolbox/pytopotoolbox), the Python
 version of TopoToolbox. All the scientific algorithms come from TopoToolbox (except the
-visualisation and knickzone tools, see Credits);
+visualisation, knickzone and doline tools, see Credits);
 this plugin only connects them to QGIS. It is not affiliated with or endorsed
 by the TopoToolbox developers. The plugin code was written with the help of an
 AI assistant (Claude).
@@ -82,7 +82,7 @@ QGIS will then offer every new version of the plugin as an update.
 * "Download DEM from OpenTopography" needs a free API key from
   opentopography.org.
 
-## Tools (56)
+## Tools (59)
 
 | Group | Algorithms |
 |---|---|
@@ -94,12 +94,39 @@ QGIS will then offer every new version of the plugin as an update.
 | GraphFlood | GraphFlood (static/dynamic graph), Input discharge from area threshold |
 | Swath profiles | Transverse swath, Longitudinal swath, Swath distance map & centre line, Swath cells of one point, Simplify line, Rasterize path |
 | Visualization | Topographic openness (positive/negative, ridge–valley index), Red Relief Image Map (classic red RRIM or slope/openness RGB) — no SAGA needed |
+| Karst landforms (dolines) | **Detect dolines and measure their morphometry** (outlines, depth, volume; nested dolines in compound depressions), **Doline morphometry** of mapped outlines, **Doline wall asymmetry by bands** (e.g. 12 bands south → north) |
 | Data | Example DEMs, OpenTopography, Random DEM, Cache manager, Grid information |
 
 Every tool that draws a plot (PPS, smooth profiles, knickpoint finder,
 longitudinal profile, knickzones, chi transform, transverse and longitudinal
 swath) can also save the plotted data as a CSV file (optional output *Plot
 data (CSV)*).
+
+### Dolines
+
+For every doline the karst tools give:
+
+1. **Outline, area, depth, volume** — closed depressions below their spill
+   level (sink filling), outlined by the interpolated contour at the spill
+   level minus a small *rim tolerance* that keeps DEM noise out. Compound
+   depressions (uvalas) can be split into nested dolines.
+2. **Shape asymmetry: major and minor axes and their azimuths** — major axis
+   = longest diameter (Feret), minor axis = longest perpendicular chord,
+   elongation; also the axes of the equivalent ellipse.
+3. **Nadir versus geometric centre** — lowest point, centroid, displacement
+   distance and direction, relative displacement and its components along
+   the axes.
+4. **Slopes of opposite walls** — radial slope (along the diameter, from the
+   nadir) in azimuth sectors; each sector is compared with the opposite one
+   (azimuth + 180°). A difference is significant when it is ≥ 10 % (relative)
+   **and** ≥ 2σ (both thresholds adjustable). North vs south walls are
+   reported separately (`slp_n`, `slp_s`, `d_ns`, `ns_valid`, `ns_steeper`,
+   `ns_sig`).
+
+*Doline wall asymmetry by bands* then divides the study area into bands
+(default 12, from south to north) and gives, per band, the percentage of
+dolines with a steeper northern than southern wall (only dolines with valid
+slopes for both walls), with a 95 % confidence interval and a binomial test.
 
 All algorithms also work in Processing models, batch mode and Python
 (`processing.run("topotoolbox:fillsinks", {...})`).
@@ -147,6 +174,10 @@ its authors and contributors:
   segmentation approach of Gailleton et al. (2019), with the total variation
   denoising algorithm of Condat (2013) and the χ transform of Perron and
   Royden (2013).
+* **Dolines (karst)** — implemented in this plugin: depressions from
+  TopoToolbox sink filling, nested depressions with the h-minima transform and
+  a marker-controlled watershed (Soille 2003), slopes with Horn's (1981)
+  operator, Wilson (1927) confidence intervals.
 
 ### How to cite
 

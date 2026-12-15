@@ -39,6 +39,7 @@ GROUPS = {
     "swath": "7 - Swath profiles",
     "data": "8 - Data and utilities",
     "visual": "9 - Visualization",
+    "karst": "Karst landforms (dolines)",
 }
 
 FLAG_ADVANCED = Qgis.ProcessingParameterFlag.Advanced

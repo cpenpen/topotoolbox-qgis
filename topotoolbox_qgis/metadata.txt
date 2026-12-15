@@ -9,10 +9,10 @@ about=Processing provider that exposes the tools of pytopotoolbox (https://githu
     All algorithms are provided by TopoToolbox (pytopotoolbox / libtopotoolbox) by Wolfgang Schwanghart, Dirk Scherler, Will Kearney, Theo Bringezu and contributors; GraphFlood by Boris Gailleton et al. This is an unofficial plugin, not affiliated with the TopoToolbox developers. Please cite TopoToolbox (https://doi.org/10.5194/esurf-2-1-2014, https://doi.org/10.5281/zenodo.16742408) when you publish results.
 
     Requires the Python package "topotoolbox" (numpy >= 2). Use Plugins > TopoToolbox > Install / check Python dependencies to install it with pip.
-version=1.3.1
+version=1.4.0
 author=TopoToolbox QGIS plugin contributors
 email=cpennos@auth.gr
-tags=topotoolbox,rrim,red relief image map,openness,geomorphology,dem,hydrology,flow accumulation,drainage basin,stream network,river profile,chi,ksn,knickpoint,swath,graphflood,processing
+tags=topotoolbox,karst,doline,sinkhole,rrim,red relief image map,openness,geomorphology,dem,hydrology,flow accumulation,drainage basin,stream network,river profile,chi,ksn,knickpoint,swath,graphflood,processing
 homepage=https://github.com/cpenpen/topotoolbox-qgis
 repository=https://github.com/cpenpen/topotoolbox-qgis
 tracker=https://github.com/cpenpen/topotoolbox-qgis/issues
@@ -22,7 +22,8 @@ experimental=False
 deprecated=False
 hasProcessingProvider=yes
 server=False
-changelog=1.3.1 - macOS: dependencies install inside QGIS when QGIS.app has no separate python, always into the user folder; QGIS builds with numpy 1.x (QGIS 3.44 for macOS) keep their numpy (numpy-1 compatibility mode); clear message for Python 3.9.
+changelog=1.4.0 - New "Karst landforms (dolines)" group: detect dolines (nested dolines in compound depressions) and measure outlines, depth, volume, major/minor axes and azimuths, nadir displacement from the centre, and the slopes of opposite walls (sector test: relative difference and k·σ; north vs south walls); morphometry of mapped doline outlines; percentage of dolines with steeper N than S walls in bands (e.g. 12 bands south to north) with confidence intervals.
+    1.3.1 - macOS: dependencies install inside QGIS when QGIS.app has no separate python, always into the user folder; QGIS builds with numpy 1.x (QGIS 3.44 for macOS) keep their numpy (numpy-1 compatibility mode); clear message for Python 3.9.
     1.3.0 - Every tool with a plot can also save the plotted data as CSV ("Plot data (CSV)" output): PPS, smooth profiles, knickpoint finder, longitudinal profile, knickzones, chi transform, transverse and longitudinal swath.
     1.2.1 - Plugin repository (plugins.xml) with absolute icon URL; releases are published automatically.
     1.2.0 - New "Knickpoints and knickzones (χ–ksn, total variation)" tool: knickzones with excess height, length and ksn, based on exact total variation denoising of ksn in χ space.
