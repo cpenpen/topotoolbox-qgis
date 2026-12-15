@@ -66,6 +66,21 @@ HELP_FOOTER = (
     "pytopotoolbox</a> (Schwanghart, Scherler, Kearney, Bringezu et al.). "
     "Please cite TopoToolbox when you publish results.</i></p>")
 
+PLUGIN_URL = "https://github.com/cpenpen/topotoolbox-qgis#readme"
+
+
+def plugin_footer(uses=None):
+    """Help footer of the tools implemented in this plugin."""
+    text = ("<p><i><b>Implemented in this QGIS plugin – not part of "
+            "TopoToolbox.</b> ")
+    if uses:
+        text += ("It uses <a href='https://github.com/TopoToolbox/"
+                 "pytopotoolbox'>pytopotoolbox</a> for {}. ".format(uses))
+    text += ("Please cite the methods given above when you publish "
+             "results.</i></p>")
+    return text
+
+
 
 class Canceled(Exception):
     """Raised internally when the user cancels the algorithm."""
@@ -79,6 +94,9 @@ class TopoToolboxAlgorithm(QgsProcessingAlgorithm):
     GROUP_ID = "dem"
     HELP = ""
     TAGS = ""
+    ICON = "topotoolbox.svg"
+    FOOTER = None  # None = "Powered by pytopotoolbox"
+    HELP_URL = "https://topotoolbox.github.io/pytopotoolbox/"
 
     def __init__(self):
         super().__init__()
@@ -106,13 +124,14 @@ class TopoToolboxAlgorithm(QgsProcessingAlgorithm):
         return base + [t.strip() for t in self.TAGS.split(",") if t.strip()]
 
     def shortHelpString(self):
-        return self.HELP + HELP_FOOTER
+        return self.HELP + (self.FOOTER if self.FOOTER is not None
+                            else HELP_FOOTER)
 
     def helpUrl(self):
-        return "https://topotoolbox.github.io/pytopotoolbox/"
+        return self.HELP_URL
 
     def icon(self):
-        return QIcon(os.path.join(PLUGIN_DIR, "icons", "topotoolbox.svg"))
+        return QIcon(os.path.join(PLUGIN_DIR, "icons", self.ICON))
 
     def canExecute(self):
         try:

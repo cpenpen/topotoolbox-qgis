@@ -7,7 +7,7 @@ import numpy as np
 
 from qgis.core import Qgis, QgsProcessingException
 
-from .base import TopoToolboxAlgorithm
+from .base import TopoToolboxAlgorithm, plugin_footer, PLUGIN_URL
 from ..io_utils import write_multiband
 
 # 8 directions (row step, column step): N, NE, E, SE, S, SW, W, NW
@@ -130,6 +130,9 @@ def scale_percentiles(a, p_lo, p_hi):
 
 class _OpennessBase(TopoToolboxAlgorithm):
     GROUP_ID = "visual"
+    ICON = "visual.svg"
+    FOOTER = plugin_footer()
+    HELP_URL = PLUGIN_URL
 
     def add_radius(self):
         self.add_number("RADIUS", "Search radius (map units, 0 = automatic)",

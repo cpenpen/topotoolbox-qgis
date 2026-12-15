@@ -19,7 +19,8 @@ from qgis.core import (
 )
 from qgis.PyQt.QtCore import QMetaType
 
-from .base import TopoToolboxAlgorithm, SRC_POLYGON
+from .base import (TopoToolboxAlgorithm, SRC_POLYGON, plugin_footer,
+                   PLUGIN_URL)
 from .plotting import save_figure, write_csv
 from .. import flow_utils, karst
 from ..io_utils import make_fields, py_value, line_feature, point_feature
@@ -123,12 +124,38 @@ TEST_HELP = (
     "number of cells to be valid.</p>")
 
 REFS = (
-    "<p>Methods: depressions from sink filling by morphological "
-    "reconstruction (TopoToolbox); nested depressions with the h-minima "
-    "transform and a marker-controlled watershed (Soille, P., 2003, "
-    "<i>Morphological Image Analysis</i>, 2nd ed., Springer); slopes with "
-    "Horn's operator (Horn, B. K. P., 1981, Hill shading and the "
-    "reflectance map, <i>Proc. IEEE</i> 69, 14–47).</p>")
+    "<p><b>References</b></p>"
+    "<p><i>Detection</i> – depressions as the difference between the "
+    "sink-filled DEM and the DEM, outlined from the rim, as in: "
+    "Pardo-Igúzquiza, E., Durán, J. J. and Dowd, P. A. (2013): Automatic "
+    "detection and delineation of karst terrain depressions and its "
+    "application in geomorphological mapping and morphometric analysis. "
+    "<i>Acta Carsologica</i> 42(1), 17–24, doi:10.3986/ac.v42i1.637. "
+    "Sink filling by TopoToolbox (Schwanghart, W. and Scherler, D., 2014, "
+    "<i>Earth Surf. Dynam.</i> 2, 1–7, doi:10.5194/esurf-2-1-2014).</p>"
+    "<p><i>Nested depressions</i> – h-minima transform and "
+    "marker-controlled watershed: Soille, P. (2003): <i>Morphological Image "
+    "Analysis: Principles and Applications</i>, 2nd ed., Springer, Berlin, "
+    "doi:10.1007/978-3-662-05088-0.</p>"
+    "<p><i>Slopes</i> – Horn, B. K. P. (1981): Hill shading and the "
+    "reflectance map. <i>Proc. IEEE</i> 69(1), 14–47, "
+    "doi:10.1109/PROC.1981.11918.</p>"
+    "<p><i>Doline shape parameters</i> (area, circularity, elongation, "
+    "axes), see e.g.: Telbisz, T., Dragušica, H. and Nagy, B. (2009): "
+    "Doline morphometric analysis and karst morphology of Biokovo Mt "
+    "(Croatia) based on field observations and digital terrain analysis. "
+    "<i>Hrvatski geografski glasnik</i> 71(2), 5–22, "
+    "doi:10.21861/hgg.2009.71.02.01; Šegina, E., Benac, Č., Rubinić, J. "
+    "and Knez, M. (2018): Morphometric analysis of dolines – the problem "
+    "of delineation and calculation of basic parameters. <i>Acta "
+    "Carsologica</i> 47(1), 23–33, doi:10.3986/ac.v47i1.4941 (their "
+    "'asymmetry' is the distance between the centroid and the centre of "
+    "the largest inscribed circle, not the nadir displacement used "
+    "here).</p>"
+    "<p><b>Note:</b> the nadir displacement and the opposite-walls test "
+    "(radial slopes in sectors around the nadir, relative difference and "
+    "k·σ criteria) are defined by this plugin, not taken from a published "
+    "method: describe them in the methods of your study.</p>")
 
 
 def _mp_from_shape(shape):
@@ -198,6 +225,9 @@ class DolineBase(TopoToolboxAlgorithm):
     """Shared parameters and outputs of the doline algorithms."""
 
     GROUP_ID = "karst"
+    ICON = "doline.svg"
+    FOOTER = plugin_footer()
+    HELP_URL = PLUGIN_URL
 
     def add_morph_params(self):
         self.add_enum("SECTOR_WIDTH", "Width of the azimuth sectors around "
@@ -381,6 +411,7 @@ class DolineBase(TopoToolboxAlgorithm):
 
 class DetectDolines(DolineBase):
     NAME = "dolines"
+    FOOTER = plugin_footer("sink filling")
     DISPLAY = "Detect dolines and measure their morphometry"
     TAGS = ("karst,doline,dolines,sinkhole,depression,closed depression,"
             "uvala,nadir,asymmetry,morphometry,axes,feret")
@@ -688,6 +719,9 @@ BAND_FIELDS = [
 
 class WallAsymmetryBands(TopoToolboxAlgorithm):
     NAME = "dolinewallbands"
+    ICON = "doline.svg"
+    FOOTER = plugin_footer()
+    HELP_URL = PLUGIN_URL
     DISPLAY = "Doline wall asymmetry by bands (e.g. south to north)"
     GROUP_ID = "karst"
     TAGS = ("karst,doline,dolines,asymmetry,north,south,wall,slope,bands,"
@@ -720,8 +754,8 @@ class WallAsymmetryBands(TopoToolboxAlgorithm):
         "<p>Optional outputs: the dolines (centroids) with their band "
         "number, a plot of pct_n per band and the table as CSV.</p>"
         "<p>Wilson, E. B. (1927): Probable inference, the law of succession, "
-        "and statistical inference. <i>J. Am. Stat. Assoc.</i> 22, "
-        "209–212.</p>")
+        "and statistical inference. <i>J. Am. Stat. Assoc.</i> 22(158), "
+        "209–212, doi:10.1080/01621459.1927.10502953.</p>")
 
     def initAlgorithm(self, config=None):
         self.add_source("DOLINES", "Dolines (with slp_n / slp_s fields)",

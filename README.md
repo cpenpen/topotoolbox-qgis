@@ -175,9 +175,14 @@ its authors and contributors:
   denoising algorithm of Condat (2013) and the χ transform of Perron and
   Royden (2013).
 * **Dolines (karst)** — implemented in this plugin: depressions from
-  TopoToolbox sink filling, nested depressions with the h-minima transform and
-  a marker-controlled watershed (Soille 2003), slopes with Horn's (1981)
-  operator, Wilson (1927) confidence intervals.
+  TopoToolbox sink filling (as in Pardo-Igúzquiza et al. 2013), nested
+  depressions with the h-minima transform and a marker-controlled watershed
+  (Soille 2003), slopes with Horn's (1981) operator, Wilson (1927) confidence
+  intervals. The nadir displacement and the opposite-walls test are this
+  plugin's own definitions.
+
+Tools implemented in this plugin (not in TopoToolbox) have a **purple icon**
+in the Processing Toolbox; tools based on TopoToolbox have the green icon.
 
 ### How to cite
 
@@ -207,6 +212,26 @@ methods (not this plugin):
   <https://doi.org/10.5194/esurf-7-211-2019>; Condat, L. (2013): A direct
   algorithm for 1-D total variation denoising. *IEEE Signal Processing
   Letters*, 20(11), 1054–1057.
+* For the doline tools: Pardo-Igúzquiza, E., Durán, J. J. and Dowd, P. A.
+  (2013): Automatic detection and delineation of karst terrain depressions and
+  its application in geomorphological mapping and morphometric analysis.
+  *Acta Carsologica*, 42(1), 17–24. <https://doi.org/10.3986/ac.v42i1.637>
+  (detection by sink filling); Soille, P. (2003): *Morphological Image
+  Analysis: Principles and Applications*, 2nd ed., Springer.
+  <https://doi.org/10.1007/978-3-662-05088-0> (nested depressions: h-minima
+  and watershed); Horn, B. K. P. (1981): Hill shading and the reflectance map.
+  *Proceedings of the IEEE*, 69(1), 14–47.
+  <https://doi.org/10.1109/PROC.1981.11918> (slopes); Wilson, E. B. (1927):
+  Probable inference, the law of succession, and statistical inference.
+  *Journal of the American Statistical Association*, 22(158), 209–212.
+  <https://doi.org/10.1080/01621459.1927.10502953> (confidence intervals of
+  the band percentages). For doline shape parameters see e.g. Telbisz, T.,
+  Dragušica, H. and Nagy, B. (2009), *Hrvatski geografski glasnik*, 71(2),
+  5–22, <https://doi.org/10.21861/hgg.2009.71.02.01>, and Šegina, E., Benac,
+  Č., Rubinić, J. and Knez, M. (2018), *Acta Carsologica*, 47(1), 23–33,
+  <https://doi.org/10.3986/ac.v47i1.4941>. The nadir displacement and the
+  opposite-walls slope test are defined by this plugin (not a published
+  method): describe them in your methods.
 * For GraphFlood: Gailleton, B., Steer, P., Davy, P., Schwanghart, W. and
   Bernard, T. (2024): GraphFlood 1.0: an efficient algorithm to approximate 2D
   hydrodynamics for landscape evolution models. *Earth Surface Dynamics*, 12,

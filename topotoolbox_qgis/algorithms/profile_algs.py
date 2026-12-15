@@ -7,7 +7,8 @@ import numpy as np
 
 from qgis.core import Qgis, QgsProcessingException
 
-from .base import TopoToolboxAlgorithm, SRC_POINT, SRC_LINE, SRC_VECTOR
+from .base import (TopoToolboxAlgorithm, SRC_POINT, SRC_LINE, SRC_VECTOR,
+                   plugin_footer, PLUGIN_URL)
 from . import stream_common as sc
 from .plotting import new_figure, save_figure, write_csv, node_columns
 from ..io_utils import (ttb, make_fields, table_feature,
@@ -334,6 +335,10 @@ class LongProfile(TopoToolboxAlgorithm):
 
 class Knickzones(TopoToolboxAlgorithm):
     NAME = "knickzones"
+    ICON = "knickzone.svg"
+    FOOTER = plugin_footer("flow routing, the stream network and the χ "
+                           "transform")
+    HELP_URL = PLUGIN_URL
     DISPLAY = "Knickpoints and knickzones (χ–ksn, total variation)"
     GROUP_ID = "profile"
     TAGS = ("knickpoints,knickzones,ksn,chi,steepness,total variation "
