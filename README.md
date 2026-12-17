@@ -123,6 +123,14 @@ For every doline the karst tools give:
    reported separately (`slp_n`, `slp_s`, `d_ns`, `ns_valid`, `ns_steeper`,
    `ns_sig`).
 
+**Study area.** *Detect dolines* can work on part of the DEM only: an
+**extent** (typed, drawn on the map, the map view, or the extent of any
+layer) and/or **polygons** (any polygon layer, a polygon you draw in a
+temporary scratch layer, or only the selected features of a layer). Only the
+DEM around the area is read (plus a margin, so that dolines crossing its edge
+keep their full outline), and you choose which dolines on the edge are kept:
+centre inside (default), completely inside, or any part inside.
+
 *Doline wall asymmetry by bands* then divides the study area into bands
 (default 12, from south to north) and gives, per band, the percentage of
 dolines with a steeper northern than southern wall (only dolines with valid

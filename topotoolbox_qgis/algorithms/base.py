@@ -271,14 +271,17 @@ class TopoToolboxAlgorithm(QgsProcessingAlgorithm):
         return p
 
     # ----------------------------------------------------------- inputs
-    def dem(self, parameters, context, feedback, name="DEM"):
+    def dem(self, parameters, context, feedback, name="DEM", window=None):
+        """Read the DEM; ``window`` (io_utils.pixel_window) reads a part."""
         info = self._rasters.get(name)
         if info is None:
             raise QgsProcessingException("No DEM given.")
         band = self.parameterAsInt(parameters, name + "_BAND", context) or 1
-        self.check(feedback, None, "Reading '{}' ({} x {} cells)...".format(
-            info.name, info.width, info.height))
-        grid = read_grid(info, band, feedback)
+        w, h = (window[1], window[2]) if window else (info.width, info.height)
+        self.check(feedback, None, "Reading '{}' ({} x {} cells{})...".format(
+            info.name, w, h, "" if window is None else
+            " of {} x {}".format(info.width, info.height)))
+        grid = read_grid(info, band, feedback, window=window)
         return grid, info.crs
 
     def aux(self, name, parameters, context, feedback, grid, crs, band=1):

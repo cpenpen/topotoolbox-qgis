@@ -157,18 +157,25 @@ def _block_to_array(block):
 
 
 def read_raster_array(info, band=1, target=None, transform_context=None,
-                      feedback=None, dtype=np.float32):
+                      feedback=None, dtype=np.float32, window=None):
     """Read one band as a numpy array (NoData -> NaN).
 
     If ``target`` (a GridSpec) is given, the raster is resampled (nearest
-    neighbour) and, if needed, reprojected to that grid.
+    neighbour) and, if needed, reprojected to that grid. ``window`` (extent,
+    width, height), aligned with the raster's own pixels, reads a part of the
+    raster as it is.
     """
     if band < 1 or band > info.band_count:
         raise QgsProcessingException(
             "Raster '{}' has {} band(s); band {} requested.".format(
                 info.name, info.band_count, band))
     layer, provider = info.open_provider()
-    if target is None:
+    if window is not None:
+        extent, width, height = window
+        block = provider.block(band, extent, width, height)
+        arr = _block_to_array(block)
+        nodata_source = provider
+    elif target is None:
         extent, width, height = info.extent, info.width, info.height
         block = provider.block(band, extent, width, height)
         arr = _block_to_array(block)
@@ -266,8 +273,36 @@ def rasterio_crs_to_qgs(rcrs):
     return QgsCoordinateReferenceSystem()
 
 
-def read_grid(info, band=1, feedback=None, check_units=True):
-    """Read a raster layer into a topotoolbox GridObject (float32, NaN NoData)."""
+def pixel_window(info, rect):
+    """Part of a raster's pixel grid covering ``rect`` (in the raster CRS).
+
+    Returns (extent, width, height) snapped to whole pixels, or None if
+    ``rect`` does not overlap the raster.
+    """
+    ext = info.extent
+    xres = ext.width() / info.width
+    yres = ext.height() / info.height
+    eps = 1e-6
+    c0 = max(int(math.floor((rect.xMinimum() - ext.xMinimum()) / xres
+                            + eps)), 0)
+    c1 = min(int(math.ceil((rect.xMaximum() - ext.xMinimum()) / xres
+                           - eps)), info.width)
+    r0 = max(int(math.floor((ext.yMaximum() - rect.yMaximum()) / yres
+                            + eps)), 0)
+    r1 = min(int(math.ceil((ext.yMaximum() - rect.yMinimum()) / yres
+                           - eps)), info.height)
+    if c1 <= c0 or r1 <= r0:
+        return None
+    sub = QgsRectangle(ext.xMinimum() + c0 * xres, ext.yMaximum() - r1 * yres,
+                       ext.xMinimum() + c1 * xres, ext.yMaximum() - r0 * yres)
+    return sub, c1 - c0, r1 - r0
+
+
+def read_grid(info, band=1, feedback=None, check_units=True, window=None):
+    """Read a raster layer into a topotoolbox GridObject (float32, NaN NoData).
+
+    ``window`` (from :func:`pixel_window`) reads only that part of the raster.
+    """
     tt = ttb()
     from rasterio import Affine
     from rasterio.coords import BoundingBox
@@ -278,26 +313,35 @@ def read_grid(info, band=1, feedback=None, check_units=True):
                 info.name, info.width, info.height))
     xres = info.extent.width() / info.width
     yres = info.extent.height() / info.height
+    extent = info.extent
+    if window is not None:
+        extent = window[0]
+        if window[1] < 3 or window[2] < 3:
+            raise QgsProcessingException(
+                "The selected area covers only {} x {} pixels of '{}'."
+                .format(window[1], window[2], info.name))
     if abs(xres - yres) > 1e-6 * max(abs(xres), abs(yres)):
         raise QgsProcessingException(
             "TopoToolbox requires square pixels but '{}' has a resolution of "
             "{} x {}. Resample it first (e.g. Raster > Projections > Warp with "
             "equal X and Y resolution).".format(info.name, xres, yres))
-    z = read_raster_array(info, band, feedback=feedback, dtype=np.float32)
+    z = read_raster_array(info, band, feedback=feedback, dtype=np.float32,
+                          window=window)
 
     grid = tt.GridObject()
     grid.z = z
     grid.cellsize = float(xres)
-    grid.transform = Affine(xres, 0.0, info.extent.xMinimum(),
-                            0.0, -yres, info.extent.yMaximum())
-    grid.bounds = BoundingBox(info.extent.xMinimum(), info.extent.yMinimum(),
-                              info.extent.xMaximum(), info.extent.yMaximum())
+    grid.transform = Affine(xres, 0.0, extent.xMinimum(),
+                            0.0, -yres, extent.yMaximum())
+    grid.bounds = BoundingBox(extent.xMinimum(), extent.yMinimum(),
+                              extent.xMaximum(), extent.yMaximum())
     grid.georef = qgs_crs_to_rasterio(info.crs, feedback)
     grid.name = info.name
     grid.path = info.source
     if np.all(np.isnan(z)):
         raise QgsProcessingException(
-            "Raster '{}' contains only NoData.".format(info.name))
+            "Raster '{}' contains only NoData{}.".format(
+                info.name, " in the selected area" if window else ""))
     if check_units and feedback is not None and info.crs.isValid() \
             and info.crs.isGeographic():
         feedback.pushWarning(

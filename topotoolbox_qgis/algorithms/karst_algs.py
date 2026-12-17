@@ -15,7 +15,9 @@ from qgis.core import (
     QgsGeometry,
     QgsPointXY,
     QgsProcessingException,
+    QgsProcessingParameterExtent,
     QgsProcessingParameterField,
+    QgsRectangle,
 )
 from qgis.PyQt.QtCore import QMetaType
 
@@ -23,7 +25,8 @@ from .base import (TopoToolboxAlgorithm, SRC_POLYGON, plugin_footer,
                    PLUGIN_URL)
 from .plotting import save_figure, write_csv
 from .. import flow_utils, karst
-from ..io_utils import make_fields, py_value, line_feature, point_feature
+from ..io_utils import (make_fields, py_value, line_feature, point_feature,
+                        pixel_window, _iter_geometries)
 
 SRC_VECTOR_LINE = Qgis.ProcessingSourceType.VectorLine
 SRC_VECTOR_POINT = Qgis.ProcessingSourceType.VectorPoint
@@ -438,13 +441,37 @@ class DetectDolines(DolineBase):
         "(h-minima + watershed); each nested doline is the closed "
         "depression below its own pour point. The compound depressions can "
         "be written to a separate layer.</p>" + TEST_HELP + FIELD_HELP +
+        "<p><b>Study area (optional).</b> Limit the analysis to part of "
+        "the DEM with an <i>extent</i> (type it, draw a rectangle on the "
+        "map, use the map view, or take the extent of any layer) and/or "
+        "<i>polygons</i> (any polygon layer, e.g. one you draw in a "
+        "temporary scratch layer; tick <i>Selected features only</i> to use "
+        "some of its polygons). With both, their intersection is used. Only "
+        "the part of the DEM around the area is read, plus a margin so that "
+        "dolines crossing the edge of the area keep their full outline "
+        "(increase the margin for very large dolines). <i>Dolines on the "
+        "edge of the study area</i> decides which are kept: centre inside "
+        "(default: no doline is counted twice in adjacent areas), "
+        "completely inside, or any part inside.</p>"
         "<p>Other outputs: axes as lines (Feret and equivalent ellipse), "
         "nadirs, centre → nadir displacement lines, one line per sector "
         "(from the nadir to the rim, with its slope statistics), a depth "
         "raster, rose diagrams and a CSV table of all sectors.</p>" + REFS)
 
+    AREA_RULES = ["Keep if its centre is inside",
+                  "Keep only if it is completely inside",
+                  "Keep if any part of it is inside"]
+
     def initAlgorithm(self, config=None):
         self.add_dem()
+        self.addParameter(QgsProcessingParameterExtent(
+            "EXTENT", "Study area: extent", None, True))
+        self.add_source("AREA", "Study area: polygons",
+                        [SRC_POLYGON])
+        self.add_enum("AREA_RULE", "Dolines on the edge of the study area",
+                      self.AREA_RULES, 0)
+        self.add_number("AREA_MARGIN", "Study area: margin of DEM read around "
+                        "it (map units)", 500.0, 0.0, advanced=True)
         self.add_number("MIN_DEPTH", "Minimum depth (z units)", 1.0, 0.0)
         self.add_number("MIN_AREA", "Minimum area (map units², 0 = 10 "
                         "cells)", 0.0, 0.0)
@@ -466,10 +493,78 @@ class DetectDolines(DolineBase):
         self.add_raster_out("DEPTH", "Doline depth raster", optional=True,
                             default_on=False)
 
+    def study_area(self, parameters, context, feedback):
+        """Study area (geometry in the DEM CRS) and DEM window, or Nones."""
+        info = self._rasters.get("DEM")
+        if info is None:
+            raise QgsProcessingException("No DEM given.")
+        crs = info.crs
+        area = None
+        rect = self.parameterAsExtent(parameters, "EXTENT", context, crs)
+        if rect is not None and not rect.isNull() and not rect.isEmpty():
+            area = QgsGeometry.fromRect(rect)
+        source = self.parameterAsSource(parameters, "AREA", context)
+        if source is not None:
+            parts = [QgsGeometry(g) for _, g in
+                     _iter_geometries(source, crs, context, feedback)
+                     if g.type() == Qgis.GeometryType.Polygon]
+            parts = [g if g.isGeosValid() else g.makeValid() for g in parts]
+            if not parts:
+                raise QgsProcessingException(
+                    "The study area layer has no polygons{}.".format(
+                        " (no features selected?)" if
+                        source.featureCount() == 0 else ""))
+            poly = QgsGeometry.unaryUnion(parts)
+            area = poly if area is None else area.intersection(poly)
+        if area is None:
+            return None, None
+        if area.isNull() or area.isEmpty() or area.area() <= 0:
+            raise QgsProcessingException(
+                "The study area is empty (do the extent and the polygons "
+                "overlap?).")
+        if not area.intersects(QgsGeometry.fromRect(info.extent)):
+            raise QgsProcessingException(
+                "The study area does not overlap the DEM (check the CRS of "
+                "the extent / polygons).")
+        box = area.boundingBox()
+        box.grow(self.parameterAsDouble(parameters, "AREA_MARGIN", context))
+        window = pixel_window(info, box)
+        if window is None:
+            raise QgsProcessingException(
+                "The study area does not overlap the DEM.")
+        feedback.pushInfo("Study area: {:.4g} km² ({}); DEM read on {} x {} "
+                          "of {} x {} cells.".format(
+                              area.area() / 1e6, "extent and polygons" if
+                              rect is not None and not rect.isNull() and
+                              source is not None else
+                              ("polygons" if source is not None else
+                               "extent"),
+                              window[1], window[2], info.width, info.height))
+        return area, window
+
     def _execute(self, parameters, context, feedback):
-        grid, crs = self.dem(parameters, context, feedback)
+        area, window = self.study_area(parameters, context, feedback)
+        grid, crs = self.dem(parameters, context, feedback, window=window)
         self.require_projected(crs)
         cs = float(grid.cellsize)
+        keep = None
+        if area is not None:
+            engine = QgsGeometry.createGeometryEngine(area.constGet())
+            engine.prepareGeometry()
+            abox = area.boundingBox()
+            rule = self.parameterAsEnum(parameters, "AREA_RULE", context)
+
+            def _keep(geom):
+                if not abox.intersects(geom.boundingBox()):
+                    return False
+                if rule == 1:
+                    return engine.contains(geom.constGet())
+                if rule == 2:
+                    return engine.intersects(geom.constGet())
+                c = geom.centroid()
+                return not c.isNull() and engine.intersects(c.constGet())
+            keep = _keep
+        n_outside = 0
         min_depth = self.parameterAsDouble(parameters, "MIN_DEPTH", context)
         min_area = self.parameterAsDouble(parameters, "MIN_AREA", context)
         max_area = self.parameterAsDouble(parameters, "MAX_AREA", context)
@@ -518,6 +613,15 @@ class DetectDolines(DolineBase):
         for k, rec in enumerate(recs):
             self.check(feedback, 20 + 75 * k / max(len(recs), 1))
             sl = slices[rec["label"] - 1]
+            if keep is not None:
+                t = grid.transform
+                rb = QgsRectangle(t.c + sl[1].start * cs,
+                                  t.f - sl[0].stop * cs,
+                                  t.c + sl[1].stop * cs,
+                                  t.f - sl[0].start * cs)
+                if not abox.intersects(rb):
+                    n_outside += 1
+                    continue
             r0, r1, c0, c1, x0, y0 = _crop_window(
                 grid, sl[0].start, sl[0].stop, sl[1].start, sl[1].stop)
             zc = z[r0:r1, c0:c1]
@@ -538,15 +642,19 @@ class DetectDolines(DolineBase):
                         items.append((m, pour))
                     if len(items) >= 2:
                         n_compound += 1
-                        if csink is not None:
+                        write_compound = csink is not None
+                        if write_compound:
                             shp = karst.contour_outline(
                                 karst.doline_field(zc, member,
                                                    rec["spill"] - tol),
                                 x0 - cs, y0 + cs, cs, 1e-7) or \
                                 karst.pixel_outline(member, x0, y0, cs)
                             mom = karst.shape_moments(shp) if shp else None
+                            cgeom = _mp_from_shape(shp)
+                        if write_compound and (keep is None or
+                                               keep(cgeom)):
                             f = QgsFeature(cfields)
-                            f.setGeometry(_mp_from_shape(shp))
+                            f.setGeometry(cgeom)
                             f.setAttributes(_values(COMPOUND_FIELDS, {
                                 "compound": n_compound,
                                 "n_nested": len(items),
@@ -570,6 +678,10 @@ class DetectDolines(DolineBase):
                     x0 - cs, y0 + cs, cs, 1e-7)
                 if not shp or karst.shape_moments(shp) is None:
                     shp = karst.pixel_outline(m, x0, y0, cs)
+                geom = _mp_from_shape(shp)
+                if keep is not None and not keep(geom):
+                    n_outside += 1
+                    continue
                 att, geo = karst.morphometry(shp, zc, m, x0, y0, cs, level,
                                              params)
                 if att is None:
@@ -582,13 +694,17 @@ class DetectDolines(DolineBase):
                     np.isfinite(rim).any() else None
                 n_out += 1
                 self.emit(out, n_out, [n_out, comp_id, n_nested],
-                          poly_fields, _mp_from_shape(shp), att, geo)
+                          poly_fields, geom, att, geo)
                 if depth_raster is not None:
                     sub = depth_raster[r0:r1, c0:c1]
                     sub[m] = (level - zc[m]).astype(np.float32)
         feedback.pushInfo("{} doline(s) measured{}.".format(
             n_out, "" if not split else
             " ({} compound depression(s) split)".format(n_compound)))
+        if keep is not None:
+            feedback.pushInfo("{} depression(s) outside the study area "
+                              "skipped ({}).".format(
+                                  n_outside, self.AREA_RULES[rule].lower()))
         results = {}
         if csink is not None:
             results["COMPOUNDS"] = cdest
