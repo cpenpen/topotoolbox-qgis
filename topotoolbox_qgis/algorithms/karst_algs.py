@@ -905,6 +905,7 @@ class WallAsymmetryBands(TopoToolboxAlgorithm):
         return True, ""
 
     def prepareAlgorithm(self, parameters, context, feedback):
+        self._plan_output_folder(parameters, context, feedback)
         return True
 
     def _execute(self, parameters, context, feedback):

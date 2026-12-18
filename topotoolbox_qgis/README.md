@@ -136,6 +136,27 @@ centre inside (default), completely inside, or any part inside.
 dolines with a steeper northern than southern wall (only dolines with valid
 slopes for both walls), with a 95 % confidence interval and a binomial test.
 
+### Saving outputs in a folder
+
+Every tool has, after its inputs, **Save all outputs in a folder (one
+subfolder per tool)**. When it is ticked, every output left as a temporary
+layer is saved in
+
+`<location>/<folder name>/<tool name>/`
+
+* **Folder name** — empty = the name of the QGIS project (e.g. a project
+  `Lefka_Ori.qgz` gives a folder `Lefka_Ori`); or type your own.
+* **Create the folder in** — empty = the folder of the QGIS project file; or
+  choose another folder.
+* Running a tool again creates `<tool name> (2)`, `(3)` … so earlier results
+  (possibly still open in QGIS) are never overwritten.
+* Outputs for which you choose a file yourself are kept there, and optional
+  outputs you switched off stay off.
+* Each tool folder also gets `run_info.txt` with the date, the plugin and
+  QGIS versions and all parameter values (handy for the methods section).
+* Your last choice is remembered for all tools. Scripts and models that do
+  not set these parameters keep their usual outputs.
+
 All algorithms also work in Processing models, batch mode and Python
 (`processing.run("topotoolbox:fillsinks", {...})`).
 

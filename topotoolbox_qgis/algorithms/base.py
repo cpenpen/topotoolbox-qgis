@@ -1,7 +1,9 @@
 # -*- coding: utf-8 -*-
 """Base class and shared parameter helpers for all TopoToolbox algorithms."""
 
+import datetime
 import os
+import re
 import traceback
 
 import numpy as np
@@ -10,8 +12,14 @@ from qgis.core import (
     Qgis,
     QgsProcessingAlgorithm,
     QgsProcessingException,
+    QgsProcessingOutputLayerDefinition,
     QgsProcessingParameterBand,
     QgsProcessingParameterBoolean,
+    QgsProcessingParameterFile,
+    QgsProcessingParameterString,
+    QgsProject,
+    QgsProperty,
+    QgsSettings,
     QgsProcessingParameterEnum,
     QgsProcessingParameterFeatureSink,
     QgsProcessingParameterFeatureSource,
@@ -86,8 +94,69 @@ class Canceled(Exception):
     """Raised internally when the user cancels the algorithm."""
 
 
+# Parameters added to every tool: save all outputs in one folder per tool.
+SAVE_OUTPUTS = "SAVE_OUTPUTS"
+FOLDER_NAME = "OUTPUT_FOLDER_NAME"
+FOLDER_LOCATION = "OUTPUT_LOCATION"
+_SETTINGS = "topotoolbox_qgis/"
+TEMPORARY = ("", "TEMPORARY_OUTPUT", "memory:")
+
+
+def safe_name(text, fallback="outputs"):
+    """A file / folder name that is valid on Windows, macOS and Linux."""
+    text = re.sub(r"\([^)]*\)", "", str(text or ""))
+    text = re.sub(r'[<>:"/\\|?*\x00-\x1f]', " ", text)
+    text = re.sub(r"\s+", " ", text).strip(" .")
+    return text[:80].rstrip(" .") or fallback
+
+
+def plugin_version():
+    try:
+        with open(os.path.join(PLUGIN_DIR, "metadata.txt"),
+                  encoding="utf-8") as f:
+            for line in f:
+                if line.startswith("version="):
+                    return line.split("=", 1)[1].strip()
+    except OSError:
+        pass
+    return "?"
+
+
+def _sink_value(value):
+    """Destination value as a plain string (None if not a string)."""
+    if isinstance(value, QgsProcessingOutputLayerDefinition):
+        prop = value.sink
+        if prop.propertyType() != Qgis.PropertyType.Static:
+            return None
+        value = prop.staticValue()
+    if value is None:
+        return None
+    return str(value)
+
+
 class TopoToolboxAlgorithm(QgsProcessingAlgorithm):
     """Common behaviour of every algorithm of the provider."""
+
+    def __init_subclass__(cls, **kwargs):
+        # every tool gets the "save outputs in a folder" parameters, added
+        # after its own parameters
+        super().__init_subclass__(**kwargs)
+        init = cls.__dict__.get("initAlgorithm")
+        if init is None or getattr(init, "_ttb_wrapped", False):
+            return
+
+        def initAlgorithm(self, config=None, _init=init):
+            depth = getattr(self, "_ttb_init_depth", 0)
+            self._ttb_init_depth = depth + 1
+            try:
+                _init(self, config)
+            finally:
+                self._ttb_init_depth = depth
+            if depth == 0:
+                self.add_output_folder_params()
+        initAlgorithm._ttb_wrapped = True
+        initAlgorithm.__doc__ = init.__doc__
+        cls.initAlgorithm = initAlgorithm
 
     NAME = ""
     DISPLAY = ""
@@ -102,6 +171,8 @@ class TopoToolboxAlgorithm(QgsProcessingAlgorithm):
         super().__init__()
         self._rasters = {}
         self._vectors_needed = []
+        self._redirect = {}
+        self._out_dir = None
 
     # ----------------------------------------------------------- metadata
     def createInstance(self):
@@ -143,10 +214,151 @@ class TopoToolboxAlgorithm(QgsProcessingAlgorithm):
                     "dependencies.".format(err))
         return True, ""
 
+    # ----------------------------------------------------- output folder
+    def add_output_folder_params(self):
+        if self.parameterDefinition(SAVE_OUTPUTS) is not None:
+            return
+        if not any(d.isDestination() for d in self.parameterDefinitions()):
+            return
+        st = QgsSettings()
+        self.addParameter(QgsProcessingParameterBoolean(
+            SAVE_OUTPUTS, "Save all outputs in a folder (one subfolder per "
+            "tool)", st.value(_SETTINGS + "save_outputs", False, type=bool)))
+        self.addParameter(QgsProcessingParameterString(
+            FOLDER_NAME, "Folder name (empty = name of the QGIS project)",
+            st.value(_SETTINGS + "folder_name", "", type=str), False, True))
+        p = QgsProcessingParameterFile(
+            FOLDER_LOCATION, "Create the folder in (empty = folder of the "
+            "QGIS project)", Qgis.ProcessingFileParameterBehavior.Folder, "",
+            st.value(_SETTINGS + "folder_location", "", type=str) or None,
+            True)
+        self.addParameter(p)
+
+    def _plan_output_folder(self, parameters, context, feedback):
+        """Outputs left as temporary go to <location>/<name>/<tool>/."""
+        self._redirect = {}
+        self._out_dir = None
+        # only when the value is given (a dialog always gives it): scripts
+        # and models that do not set it keep their usual outputs
+        if SAVE_OUTPUTS not in parameters:
+            return
+        save = self.parameterAsBool(parameters, SAVE_OUTPUTS, context)
+        name = (self.parameterAsString(parameters, FOLDER_NAME, context)
+                if FOLDER_NAME in parameters else "") or ""
+        location = (self.parameterAsFile(parameters, FOLDER_LOCATION,
+                                         context)
+                    if FOLDER_LOCATION in parameters else "") or ""
+        st = QgsSettings()
+        st.setValue(_SETTINGS + "save_outputs", bool(save))
+        st.setValue(_SETTINGS + "folder_name", name.strip())
+        st.setValue(_SETTINGS + "folder_location", location.strip())
+        if not save:
+            return
+        project = context.project() or QgsProject.instance()
+        has_file = project is not None and bool(project.fileName())
+        if not name.strip():
+            name = project.baseName() if has_file else ""
+            if not name:
+                name = "TopoToolbox outputs"
+                feedback.pushWarning(
+                    "The QGIS project has not been saved, so it has no name: "
+                    "the folder is called '{}'. Save the project or type a "
+                    "folder name.".format(name))
+        if not location.strip():
+            location = project.homePath() if has_file else ""
+            if not location:
+                location = os.path.expanduser("~")
+                feedback.pushWarning(
+                    "The QGIS project has not been saved: the folder is "
+                    "created in {}.".format(location))
+        base = os.path.join(location.strip(), safe_name(name))
+        tool = safe_name(self.displayName(), self.name())
+        out_dir = os.path.join(base, tool)
+        k = 2
+        while os.path.isdir(out_dir) and os.listdir(out_dir):
+            out_dir = os.path.join(base, "{} ({})".format(tool, k))
+            k += 1
+        redirect = {}
+        used = set()
+        for d in self.parameterDefinitions():
+            if not d.isDestination():
+                continue
+            key = d.name()
+            optional = bool(d.flags() & Qgis.ProcessingParameterFlag.Optional)
+            if key not in parameters:
+                if optional and not d.createByDefault():
+                    continue
+                value = None
+            else:
+                value = parameters[key]
+                if value is None:
+                    continue  # optional output switched off
+            sval = _sink_value(value) if value is not None else ""
+            if sval is None or sval.strip() not in TEMPORARY and not \
+                    sval.startswith("memory:"):
+                continue  # the user chose a file: keep it
+            ext = d.defaultFileExtension() or "dat"
+            stem = safe_name(d.description(), key.lower()).replace(" ", "_")
+            stem = stem.lower()
+            fname = stem + "." + ext
+            n = 2
+            while fname in used:
+                fname = "{}_{}.{}".format(stem, n, ext)
+                n += 1
+            used.add(fname)
+            path = os.path.join(out_dir, fname)
+            if isinstance(value, QgsProcessingOutputLayerDefinition):
+                new = QgsProcessingOutputLayerDefinition(value)
+                new.sink = QgsProperty.fromValue(path)
+                redirect[key] = new
+            else:
+                redirect[key] = path
+        if not redirect:
+            return
+        try:
+            os.makedirs(out_dir, exist_ok=True)
+        except OSError as err:
+            raise QgsProcessingException(
+                "Could not create the output folder {}: {}".format(out_dir,
+                                                                   err))
+        self._redirect = redirect
+        self._out_dir = out_dir
+        feedback.pushInfo("Outputs are saved in {}".format(out_dir))
+
+    def _write_run_info(self, parameters, context, results):
+        if not self._out_dir:
+            return
+        lines = ["Tool: {} (topotoolbox:{})".format(self.displayName(),
+                                                  self.name()),
+                 "Date: {}".format(datetime.datetime.now().strftime(
+                     "%Y-%m-%d %H:%M:%S")),
+                 "TopoToolbox QGIS plugin {}, QGIS {}".format(
+                     plugin_version(), Qgis.version()),
+                 "", "Parameters:"]
+        for d in self.parameterDefinitions():
+            if d.isDestination():
+                continue
+            value = parameters.get(d.name(), d.defaultValue())
+            try:
+                text = d.valueAsPythonString(value, context)
+            except Exception:  # pylint: disable=broad-except
+                text = repr(value)
+            lines.append("  {} = {}".format(d.description(), text))
+        lines += ["", "Outputs:"]
+        for key, value in sorted((results or {}).items()):
+            lines.append("  {} = {}".format(key, value))
+        try:
+            with open(os.path.join(self._out_dir, "run_info.txt"), "w",
+                      encoding="utf-8") as f:
+                f.write("\n".join(lines) + "\n")
+        except OSError:
+            pass
+
     # ----------------------------------------------------------- execution
     def prepareAlgorithm(self, parameters, context, feedback):
         # Import topotoolbox (and matplotlib, rasterio ...) in the main thread.
         ttb()
+        self._plan_output_folder(parameters, context, feedback)
         self._rasters = {}
         for definition in self.parameterDefinitions():
             if isinstance(definition, QgsProcessingParameterRasterLayer):
@@ -162,6 +374,9 @@ class TopoToolboxAlgorithm(QgsProcessingAlgorithm):
         return True
 
     def processAlgorithm(self, parameters, context, feedback):
+        if self._redirect:
+            parameters = dict(parameters)
+            parameters.update(self._redirect)
         try:
             results = self._execute(parameters, context, feedback)
         except Canceled:
@@ -177,6 +392,7 @@ class TopoToolboxAlgorithm(QgsProcessingAlgorithm):
             feedback.reportError(traceback.format_exc(), False)
             raise QgsProcessingException(
                 "{}: {}".format(type(err).__name__, err))
+        self._write_run_info(parameters, context, results)
         return results or {}
 
     def _execute(self, parameters, context, feedback):  # pragma: no cover

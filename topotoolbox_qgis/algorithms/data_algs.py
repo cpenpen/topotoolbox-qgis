@@ -68,6 +68,7 @@ class LoadExampleDEM(_NoDemInput):
 
     def prepareAlgorithm(self, parameters, context, feedback):
         ttb()
+        self._plan_output_folder(parameters, context, feedback)
         return True
 
     def _execute(self, parameters, context, feedback):
@@ -115,6 +116,7 @@ class LoadOpenTopography(_NoDemInput):
 
     def prepareAlgorithm(self, parameters, context, feedback):
         ttb()
+        self._plan_output_folder(parameters, context, feedback)
         return True
 
     def _execute(self, parameters, context, feedback):
@@ -173,6 +175,7 @@ class RandomDEM(_NoDemInput):
 
     def prepareAlgorithm(self, parameters, context, feedback):
         ttb()
+        self._plan_output_folder(parameters, context, feedback)
         return True
 
     def _execute(self, parameters, context, feedback):
@@ -244,6 +247,7 @@ class ManageCache(_NoDemInput):
 
     def prepareAlgorithm(self, parameters, context, feedback):
         ttb()
+        self._plan_output_folder(parameters, context, feedback)
         return True
 
     def _execute(self, parameters, context, feedback):
