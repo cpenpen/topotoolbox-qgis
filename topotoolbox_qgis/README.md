@@ -104,6 +104,11 @@ data (CSV)*).
 
 ### Dolines
 
+**Full, step-by-step description of the karst tools:
+[docs/karst.md](https://github.com/cpenpen/topotoolbox-qgis/blob/main/docs/karst.md)**
+(the same text is shown in the help panel of each tool in QGIS, and the
+*Help* button of the tool opens this page).
+
 For every doline the karst tools give:
 
 1. **Outline, area, depth, volume** — closed depressions below their spill

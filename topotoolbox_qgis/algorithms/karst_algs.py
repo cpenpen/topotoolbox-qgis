@@ -21,8 +21,9 @@ from qgis.core import (
 )
 from qgis.PyQt.QtCore import QMetaType
 
-from .base import (TopoToolboxAlgorithm, SRC_POLYGON, plugin_footer,
-                   PLUGIN_URL)
+from .base import TopoToolboxAlgorithm, SRC_POLYGON, plugin_footer
+from .karst_help import (DETECT_HELP, MORPHOMETRY_HELP, BANDS_HELP,
+                         DOCS_URL)
 from .plotting import save_figure, write_csv
 from .. import flow_utils, karst
 from ..io_utils import (make_fields, py_value, line_feature, point_feature,
@@ -81,84 +82,6 @@ SECTOR_FIELDS = [("doline", "int"), ("azimuth", "double"),
 COMPOUND_FIELDS = [("compound", "int"), ("n_nested", "int"),
                    ("z_rim", "double"), ("z_min", "double"),
                    ("depth", "double"), ("area", "double")]
-
-FIELD_HELP = (
-    "<p><b>Attributes of the dolines</b> (lengths in map units, angles in "
-    "degrees, azimuths clockwise from north): "
-    "<i>area, perimeter</i>; <i>circ</i> = 4πA/P² (1 = circle); "
-    "<i>dia_eq</i> = diameter of the circle of equal area. "
-    "<b>Axes</b> – <i>fer_len, fer_az</i>: major axis = longest diameter "
-    "(maximum Feret diameter) and its azimuth (0–180); <i>fer_wid, "
-    "fer_waz</i>: minor axis = longest chord inside the doline "
-    "perpendicular to the major axis; <i>elong</i> = fer_len / fer_wid; "
-    "<i>ell_maj, ell_min, ell_az, ell_ratio</i>: axes of the ellipse with "
-    "the same area moments. "
-    "<b>Depth</b> – <i>z_rim</i>: rim (spill) level used; <i>z_rim_max, "
-    "z_rim_mean</i>: elevation sampled along the outline; <i>z_nadir, "
-    "depth, volume, mean_depth</i> (volume / area). "
-    "<b>Nadir</b> – lowest point (<i>nadir_x/y</i>) versus geometric centre "
-    "(centroid, <i>cent_x/y</i>): <i>off_dist</i> distance, <i>off_az</i> "
-    "direction of the displacement (centre → nadir), <i>off_rel</i> = "
-    "off_dist / (dia_eq/2), <i>off_major / off_minor</i>: components "
-    "along the major axis (towards fer_az) and the minor axis (towards "
-    "fer_az + 90). "
-    "<b>Walls</b> – radial slope (inclination along the diameter, from the "
-    "nadir outwards) averaged in azimuth sectors around the nadir: "
-    "<i>slp_n / slp_s</i> (and sd, cells) for the north and south sectors, "
-    "<i>d_ns</i> = slp_n − slp_s, <i>rel_ns_pct, z_ns</i>, <i>ns_valid</i> "
-    "(both walls measured), <i>ns_steeper</i> (N / S), <i>ns_sig</i>; over "
-    "all opposite pairs: <i>n_pairs, n_sig</i> and the most asymmetric "
-    "pair (<i>asym_az</i> = direction of its steeper wall, <i>steep_slp, "
-    "gentle_slp, d_slp, rel_d_pct, z_score, asym_sig</i>); <i>vec_az, "
-    "vec_r</i>: direction and strength (0–1) of the resultant of the "
-    "sector slopes (where the walls are steeper overall).</p>")
-
-TEST_HELP = (
-    "<p><b>Opposite walls test.</b> Around the nadir the doline is divided "
-    "into sectors of the chosen width (centred on 0°, i.e. north, then "
-    "every width). In each sector the mean radial slope S and its standard "
-    "deviation s over n cells are computed (cells closer to the nadir than "
-    "the minimum radius are ignored). Each sector is compared with the "
-    "diametrically opposite one (azimuth + 180°): D = S₁ − S₂, relative "
-    "difference = |D| / mean(S₁, S₂) × 100 and σ_D (standard error or "
-    "standard deviation). The difference is <b>significant</b> when the "
-    "relative difference ≥ the threshold (default 10 %) <b>and</b> |D| ≥ "
-    "k·σ_D (default k = 2, i.e. 2σ). A wall needs at least the minimum "
-    "number of cells to be valid.</p>")
-
-REFS = (
-    "<p><b>References</b></p>"
-    "<p><i>Detection</i> – depressions as the difference between the "
-    "sink-filled DEM and the DEM, outlined from the rim, as in: "
-    "Pardo-Igúzquiza, E., Durán, J. J. and Dowd, P. A. (2013): Automatic "
-    "detection and delineation of karst terrain depressions and its "
-    "application in geomorphological mapping and morphometric analysis. "
-    "<i>Acta Carsologica</i> 42(1), 17–24, doi:10.3986/ac.v42i1.637. "
-    "Sink filling by TopoToolbox (Schwanghart, W. and Scherler, D., 2014, "
-    "<i>Earth Surf. Dynam.</i> 2, 1–7, doi:10.5194/esurf-2-1-2014).</p>"
-    "<p><i>Nested depressions</i> – h-minima transform and "
-    "marker-controlled watershed: Soille, P. (2003): <i>Morphological Image "
-    "Analysis: Principles and Applications</i>, 2nd ed., Springer, Berlin, "
-    "doi:10.1007/978-3-662-05088-0.</p>"
-    "<p><i>Slopes</i> – Horn, B. K. P. (1981): Hill shading and the "
-    "reflectance map. <i>Proc. IEEE</i> 69(1), 14–47, "
-    "doi:10.1109/PROC.1981.11918.</p>"
-    "<p><i>Doline shape parameters</i> (area, circularity, elongation, "
-    "axes), see e.g.: Telbisz, T., Dragušica, H. and Nagy, B. (2009): "
-    "Doline morphometric analysis and karst morphology of Biokovo Mt "
-    "(Croatia) based on field observations and digital terrain analysis. "
-    "<i>Hrvatski geografski glasnik</i> 71(2), 5–22, "
-    "doi:10.21861/hgg.2009.71.02.01; Šegina, E., Benac, Č., Rubinić, J. "
-    "and Knez, M. (2018): Morphometric analysis of dolines – the problem "
-    "of delineation and calculation of basic parameters. <i>Acta "
-    "Carsologica</i> 47(1), 23–33, doi:10.3986/ac.v47i1.4941 (their "
-    "'asymmetry' is the distance between the centroid and the centre of "
-    "the largest inscribed circle, not the nadir displacement used "
-    "here).</p>"
-    "<p><b>Note:</b> the nadir displacement and the opposite-walls test "
-    "(radial slopes in sectors around the nadir, relative difference and "
-    "k·σ criteria) are defined by this plugin, not taken from a published "
-    "method: describe them in the methods of your study.</p>")
 
 
 def _mp_from_shape(shape):
@@ -230,7 +153,7 @@ class DolineBase(TopoToolboxAlgorithm):
     GROUP_ID = "karst"
     ICON = "doline.svg"
     FOOTER = plugin_footer()
-    HELP_URL = PLUGIN_URL
+    HELP_URL = DOCS_URL
 
     def add_morph_params(self):
         self.add_enum("SECTOR_WIDTH", "Width of the azimuth sectors around "
@@ -418,45 +341,7 @@ class DetectDolines(DolineBase):
     DISPLAY = "Detect dolines and measure their morphometry"
     TAGS = ("karst,doline,dolines,sinkhole,depression,closed depression,"
             "uvala,nadir,asymmetry,morphometry,axes,feret")
-    HELP = (
-        "<p>Finds dolines (closed depressions) in a DEM and measures, for "
-        "each one: (1) its outline, area and depth; (2) the major and minor "
-        "axes and their azimuths (shape asymmetry); (3) the nadir (lowest "
-        "point) and its displacement from the geometric centre (distance "
-        "and direction); (4) the slopes of opposite walls along every "
-        "diameter (sectors around the nadir) and whether they differ "
-        "significantly, including north versus south walls.</p>"
-        "<p><b>Detection.</b> The DEM is sink-filled; a doline is a "
-        "connected area lying below the level at which it would overflow "
-        "(spill level). Its outline is the closed contour at the spill level "
-        "minus the <i>rim tolerance</i> (interpolated, sub-cell accuracy). "
-        "The rim tolerance keeps DEM noise on flat ground around the rim "
-        "from joining the doline: use about 2–3 × the vertical noise of the "
-        "DEM (0.1 m suits LiDAR DEMs). Depressions shallower than the "
-        "minimum depth or smaller than the minimum area are ignored, and by "
-        "default those touching the DEM edge or NoData (incomplete).</p>"
-        "<p><b>Nested dolines.</b> With <i>Split compound depressions</i>, "
-        "a large depression containing several minima deeper than the "
-        "minimum depth (an uvala) is divided into its nested dolines "
-        "(h-minima + watershed); each nested doline is the closed "
-        "depression below its own pour point. The compound depressions can "
-        "be written to a separate layer.</p>" + TEST_HELP + FIELD_HELP +
-        "<p><b>Study area (optional).</b> Limit the analysis to part of "
-        "the DEM with an <i>extent</i> (type it, draw a rectangle on the "
-        "map, use the map view, or take the extent of any layer) and/or "
-        "<i>polygons</i> (any polygon layer, e.g. one you draw in a "
-        "temporary scratch layer; tick <i>Selected features only</i> to use "
-        "some of its polygons). With both, their intersection is used. Only "
-        "the part of the DEM around the area is read, plus a margin so that "
-        "dolines crossing the edge of the area keep their full outline "
-        "(increase the margin for very large dolines). <i>Dolines on the "
-        "edge of the study area</i> decides which are kept: centre inside "
-        "(default: no doline is counted twice in adjacent areas), "
-        "completely inside, or any part inside.</p>"
-        "<p>Other outputs: axes as lines (Feret and equivalent ellipse), "
-        "nadirs, centre → nadir displacement lines, one line per sector "
-        "(from the nadir to the rim, with its slope statistics), a depth "
-        "raster, rose diagrams and a CSV table of all sectors.</p>" + REFS)
+    HELP = DETECT_HELP
 
     AREA_RULES = ["Keep if its centre is inside",
                   "Keep only if it is completely inside",
@@ -719,17 +604,7 @@ class DolineMorphometry(DolineBase):
     DISPLAY = "Doline morphometry (from outlines)"
     TAGS = ("karst,doline,dolines,sinkhole,depression,nadir,asymmetry,"
             "morphometry,axes,feret,mapped")
-    HELP = (
-        "<p>Measures dolines whose outlines you already have (e.g. mapped in "
-        "the field or digitised on a hillshade): axes and their azimuths, "
-        "the nadir and its displacement from the geometric centre, and the "
-        "slopes of opposite walls. The attributes are the same as those of "
-        "<i>Detect dolines</i>; the original attributes are kept.</p>"
-        "<p>The rim level (<i>z_rim</i>, used for depth and volume) is the "
-        "lowest DEM elevation along the outline; <i>z_rim_max</i> and "
-        "<i>z_rim_mean</i> are the highest and mean elevations along it. "
-        "Cells whose centre is inside the outline belong to the doline.</p>"
-        + TEST_HELP + FIELD_HELP + REFS)
+    HELP = MORPHOMETRY_HELP
 
     def initAlgorithm(self, config=None):
         self.add_source("POLYGONS", "Doline outlines (polygons)",
@@ -837,41 +712,12 @@ class WallAsymmetryBands(TopoToolboxAlgorithm):
     NAME = "dolinewallbands"
     ICON = "doline.svg"
     FOOTER = plugin_footer()
-    HELP_URL = PLUGIN_URL
+    HELP_URL = DOCS_URL
     DISPLAY = "Doline wall asymmetry by bands (e.g. south to north)"
     GROUP_ID = "karst"
     TAGS = ("karst,doline,dolines,asymmetry,north,south,wall,slope,bands,"
             "sectors,proportion,aspect")
-    HELP = (
-        "<p>Divides the study area into parallel bands (by default 12 bands "
-        "arranged from south to north) and computes, for each band, the "
-        "proportion of dolines whose northern wall is steeper than the "
-        "southern wall, considering only dolines with valid slope "
-        "measurements for both walls.</p>"
-        "<p>Input: the dolines produced by <i>Detect dolines</i> or "
-        "<i>Doline morphometry</i> (fields <i>slp_n</i>, <i>slp_s</i>, "
-        "<i>ns_valid</i>, <i>ns_sig</i>; other fields can be chosen). Each "
-        "doline is placed in a band by its centroid.</p>"
-        "<p>The bands cover the extent of the study area polygon, if given, "
-        "otherwise the extent of the dolines. They are arranged along the "
-        "<i>band direction</i> (0° = from south to north; 90° = from west to "
-        "east) and have equal widths, or contain equal numbers of dolines "
-        "(quantiles).</p>"
-        "<p>Per band: <i>n_dolines</i>, <i>n_valid</i> (both walls valid), "
-        "<i>n_n_steep / n_s_steep / n_equal</i>, <i>pct_n</i> = percentage "
-        "of valid dolines with a steeper northern wall, its 95 % Wilson "
-        "confidence interval (<i>ci95_low/high</i>) and the two-sided "
-        "binomial test against 50 % (<i>p_binom</i>); <i>n_sig_n / "
-        "n_sig_s</i> and <i>pct_sig_n / pct_sig_s</i>: dolines whose "
-        "difference is also significant (relative difference and k·σ test "
-        "of the morphometry tool); <i>mean_d_ns, median_dns</i>: slope(N) − "
-        "slope(S) in degrees. <i>lim_from / lim_to</i> are the band limits along "
-        "the band direction (for 0°: northing).</p>"
-        "<p>Optional outputs: the dolines (centroids) with their band "
-        "number, a plot of pct_n per band and the table as CSV.</p>"
-        "<p>Wilson, E. B. (1927): Probable inference, the law of succession, "
-        "and statistical inference. <i>J. Am. Stat. Assoc.</i> 22(158), "
-        "209–212, doi:10.1080/01621459.1927.10502953.</p>")
+    HELP = BANDS_HELP
 
     def initAlgorithm(self, config=None):
         self.add_source("DOLINES", "Dolines (with slp_n / slp_s fields)",
