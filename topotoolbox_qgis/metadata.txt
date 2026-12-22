@@ -9,7 +9,7 @@ about=Processing provider that exposes the tools of pytopotoolbox (https://githu
     All algorithms are provided by TopoToolbox (pytopotoolbox / libtopotoolbox) by Wolfgang Schwanghart, Dirk Scherler, Will Kearney, Theo Bringezu and contributors; GraphFlood by Boris Gailleton et al. This is an unofficial plugin, not affiliated with the TopoToolbox developers. Please cite TopoToolbox (https://doi.org/10.5194/esurf-2-1-2014, https://doi.org/10.5281/zenodo.16742408) when you publish results.
 
     Requires the Python package "topotoolbox" (numpy >= 2). Use Plugins > TopoToolbox > Install / check Python dependencies to install it with pip.
-version=1.6.1
+version=1.7.0
 author=TopoToolbox QGIS plugin contributors
 email=cpennos@auth.gr
 tags=topotoolbox,karst,doline,sinkhole,rrim,red relief image map,openness,geomorphology,dem,hydrology,flow accumulation,drainage basin,stream network,river profile,chi,ksn,knickpoint,swath,graphflood,processing
@@ -22,7 +22,8 @@ experimental=False
 deprecated=False
 hasProcessingProvider=yes
 server=False
-changelog=1.6.1 - Karst tools: full step-by-step description of each tool in its help panel and on GitHub (docs/karst.md); the Help button of the karst tools opens that page.
+changelog=1.7.0 - Doline wall asymmetry by bands: rose diagrams of a direction field (default vec_az, only dolines with n_sig >= 1) for all the bands and for groups of consecutive bands (e.g. south, centre, north), with mean direction, R, circular standard deviation and Rayleigh test; axes (fer_az) supported; statistics and rose data as CSV; group number on bands and points.
+    1.6.1 - Karst tools: full step-by-step description of each tool in its help panel and on GitHub (docs/karst.md); the Help button of the karst tools opens that page.
     1.6.0 - Every tool can save all its outputs in one folder: <location>/<folder name>/<tool name>/ (folder name = QGIS project name unless you type one; location = project folder unless you choose one); new runs go to "<tool name> (2)" etc.; run_info.txt records the parameters; the choice is remembered.
     1.5.0 - Detect dolines: optional study area - an extent (typed, drawn on the map, map view or the extent of any layer) and/or polygons (a polygon layer or its selected features); only that part of the DEM is read, with a margin so dolines crossing the edge stay complete; choose which edge dolines are kept (centre inside, completely inside, any part inside).
     1.4.1 - Tools implemented in this plugin (openness, RRIM, knickzones, dolines) have their own purple icons and say so in their help; checked doline references with DOIs.

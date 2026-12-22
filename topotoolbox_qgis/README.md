@@ -140,6 +140,10 @@ centre inside (default), completely inside, or any part inside.
 (default 12, from south to north) and gives, per band, the percentage of
 dolines with a steeper northern than southern wall (only dolines with valid
 slopes for both walls), with a 95 % confidence interval and a binomial test.
+It also draws rose diagrams of a direction field (default `vec_az`, the
+direction of the steeper walls) for all the bands and for groups of
+consecutive bands (e.g. south, centre, north), with the mean direction, the
+mean resultant length R and the Rayleigh test.
 
 ### Saving outputs in a folder
 

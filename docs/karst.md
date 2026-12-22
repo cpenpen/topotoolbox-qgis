@@ -7,7 +7,7 @@ three tools:
 |---|---|
 | [Detect dolines and measure their morphometry](#1-detect-dolines-and-measure-their-morphometry) | finds the dolines (closed depressions) in a DEM and measures each of them |
 | [Doline morphometry (from outlines)](#2-doline-morphometry-from-outlines) | the same measurements for doline outlines you already have |
-| [Doline wall asymmetry by bands](#4-doline-wall-asymmetry-by-bands) | percentage of dolines with a steeper northern than southern wall in bands (e.g. 12 bands south → north) |
+| [Doline wall asymmetry by bands](#4-doline-wall-asymmetry-by-bands) | percentage of dolines with a steeper northern than southern wall in bands (e.g. 12 bands south → north), and rose diagrams with circular statistics by groups of bands |
 
 These tools are implemented in this plugin (not part of TopoToolbox); the
 detection uses TopoToolbox for sink filling. The calculations are in
@@ -274,10 +274,56 @@ with valid slope measurements for both walls.
 > "N", choose `slp_s` as the northern-wall field and `slp_n` as the
 > southern-wall field.
 
-**Outputs:** the bands as polygons (clipped to the study area) with the
-fields above; optional: the dolines (centres) with their band number; a plot
-of the percentage per band with its confidence band, the 50 % line and n of
-each band; the table as CSV.
+### Rose diagrams by groups of bands
+
+A rose diagram of all the bands hides a change from one end of the area to
+the other, so the bands are also merged into **groups of consecutive bands**
+(default 3: with 12 bands, bands 1–4, 5–8 and 9–12, e.g. south, centre,
+north) and a rose diagram is drawn for all the bands and for every group.
+
+* **Direction field** (default `vec_az`, the direction in which the walls are
+  steeper overall). Any azimuth field can be used: `off_az` (nadir
+  displacement), `asym_az` (steeper wall of the most asymmetric pair) or
+  `fer_az` (major axis). Tick *Directions are axes* for axes (0–180°,
+  `fer_az`, `ell_az`).
+* **Filter** (default `n_sig` ≥ 1: only dolines with at least one
+  significantly different pair of opposite walls). For the major axes use
+  e.g. `elong` ≥ 1.3: on nearly round dolines the axis azimuth is noise.
+  Leave the field empty to use all dolines.
+* Per rose:
+  * **n**;
+  * **mean direction**;
+  * **R** = mean resultant length, from 0 (directions spread all around) to
+    1 (all the same direction), drawn as the arrow;
+  * circular standard deviation √(−2 ln R);
+  * **Rayleigh test**: Z = n·R², p = probability that the directions are
+    uniformly distributed, i.e. have no preferred direction. With p < 0.05
+    the group has a preferred direction.
+
+  Each doline counts once (not weighted).
+* **Axes** (0–180°) are treated by doubling the angles, computing the
+  statistics and halving the mean direction (Mardia and Jupp 2000). R and
+  the Rayleigh test then refer to the doubled angles.
+
+> *Note:* the Rayleigh test assumes one preferred direction. Two opposite
+> modes (e.g. half of the dolines with steeper N walls and half with steeper
+> S walls) give a small R and a large p although the directions are not
+> random. Look at the rose as well as at p.
+
+The p value is the approximation given by Zar (2010, chapter 27); checked
+in this plugin against simulations (error < 0.01).
+
+**Outputs:**
+
+* the bands as polygons (clipped to the study area) with the fields above;
+* optional: the dolines (centres) with their band and group numbers;
+* a plot of the percentage per band with its confidence band, the 50 % line
+  and n of each band, and the table as CSV;
+* the rose diagrams (PNG) and a CSV table with, per group: the bands, n,
+  mean direction, R, circular standard deviation, Rayleigh Z and p, and the
+  counts in 10° classes (the data of the roses);
+* the band polygons and the points carry the `group` number; the points also
+  the direction used (`rose_az`, empty if the doline was filtered out).
 
 ---
 
@@ -329,6 +375,11 @@ each band; the table as CSV.
   doi:[10.3986/ac.v47i1.4941](https://doi.org/10.3986/ac.v47i1.4941) (their
   "asymmetry" is the distance between the centroid and the centre of the
   largest inscribed circle, not the nadir displacement used here).
+* Circular statistics — Mardia, K. V. and Jupp, P. E. (2000): *Directional
+  Statistics*. Wiley, Chichester,
+  doi:[10.1002/9780470316979](https://doi.org/10.1002/9780470316979);
+  Zar, J. H. (2010): *Biostatistical Analysis*, 5th ed. Pearson, Upper
+  Saddle River, NJ (chapter 27: Rayleigh test).
 * Confidence interval — Wilson, E. B. (1927): Probable inference, the law of
   succession, and statistical inference. *J. Am. Stat. Assoc.* 22(158),
   209–212,

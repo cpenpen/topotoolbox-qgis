@@ -640,6 +640,56 @@ def wilson_interval(k, n, zval=1.959964):
     return 100.0 * (centre - half), 100.0 * (centre + half)
 
 
+def circular_stats(az, axial=False):
+    """Mean direction, mean resultant length and Rayleigh test of azimuths.
+
+    ``az``: azimuths in degrees (clockwise from north); NaN values are
+    ignored. With ``axial`` the values are axes (an azimuth and its
+    opposite are the same, e.g. 0–180 for doline axes): the angles are
+    doubled, the statistics computed and the mean halved (Mardia and Jupp
+    2000, section 9.2). Returns a dict with ``n``, ``mean`` (0–360, or
+    0–180 for axes), ``r`` (mean resultant length, 0–1, of the doubled
+    angles for axes), ``circ_sd`` (circular standard deviation in degrees,
+    √(−2 ln r), halved for axes), ``z`` (Rayleigh Z = n·r²) and ``p``
+    (probability of a uniform distribution, Rayleigh test; Zar 2010,
+    chapter 27; the approximation used by CircStat, Berens 2009).
+    """
+    a = np.asarray([v for v in np.ravel(az) if v is not None],
+                   dtype=np.float64)
+    a = a[np.isfinite(a)]
+    n = int(a.size)
+    nan = float("nan")
+    out = {"n": n, "mean": nan, "r": nan, "circ_sd": nan, "z": nan,
+           "p": nan}
+    if n == 0:
+        return out
+    t = np.radians(a * (2.0 if axial else 1.0))
+    s, c = float(np.sin(t).sum()), float(np.cos(t).sum())
+    rn = math.hypot(s, c)
+    r = min(rn / n, 1.0)
+    out["r"] = r
+    if rn > 1e-12 * n:
+        mean = math.degrees(math.atan2(s, c)) % 360.0
+        out["mean"] = (mean / 2.0) % 180.0 if axial else mean
+    if r > 0:
+        sd = math.degrees(math.sqrt(abs(-2.0 * math.log(r))))
+        out["circ_sd"] = sd / 2.0 if axial else sd
+    out["z"] = n * r * r
+    if n < 2:
+        return out
+    p = math.exp(math.sqrt(1.0 + 4.0 * n + 4.0 * (n * n - rn * rn)) -
+                 (1.0 + 2.0 * n))
+    out["p"] = min(max(p, 0.0), 1.0)
+    return out
+
+
+def split_groups(n_items, n_groups):
+    """Split 1..n_items into at most ``n_groups`` consecutive groups."""
+    n_groups = max(1, min(int(n_groups), int(n_items)))
+    return [[int(i) + 1 for i in g] for g in np.array_split(np.arange(n_items),
+                                                 n_groups)]
+
+
 # ---------------------------------------------------------------------------
 # Complete morphometry of one doline
 # ---------------------------------------------------------------------------

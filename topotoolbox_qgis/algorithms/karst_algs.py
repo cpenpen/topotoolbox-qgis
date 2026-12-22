@@ -2,6 +2,7 @@
 """Karst: detection and morphometry of dolines (closed depressions)."""
 
 import math
+import os
 from collections import OrderedDict
 
 import numpy as np
@@ -137,6 +138,7 @@ def rose(ax, az, axial, title, color):
     ax.set_theta_zero_location("N")
     ax.set_theta_direction(-1)
     ax.set_title("{} (n = {})".format(title, az.size), fontsize=10, pad=14)
+    ax.set_yticklabels([])
     if az.size == 0:
         return
     if axial:
@@ -145,6 +147,19 @@ def rose(ax, az, axial, title, color):
     ax.bar(np.radians(edges[:-1] + 5.0), counts, width=np.radians(10.0),
            color=color, edgecolor="0.2", linewidth=0.4)
     ax.set_yticklabels([])
+
+
+def _compass(az):
+    """Eight-point compass name of an azimuth."""
+    names = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"]
+    return names[int(((az % 360.0) + 22.5) // 45.0) % 8]
+
+
+def _fmt(v, spec):
+    """Format a number, '–' for NaN or None."""
+    if v is None or not np.isfinite(v):
+        return "–"
+    return spec.format(v)
 
 
 class DolineBase(TopoToolboxAlgorithm):
@@ -698,7 +713,8 @@ class DolineMorphometry(DolineBase):
 
 
 BAND_FIELDS = [
-    ("band", "int"), ("lim_from", "double"), ("lim_to", "double"),
+    ("band", "int"), ("group", "int"), ("lim_from", "double"),
+    ("lim_to", "double"),
     ("n_dolines", "int"), ("n_valid", "int"), ("n_n_steep", "int"),
     ("n_s_steep", "int"), ("n_equal", "int"), ("pct_n", "double"),
     ("ci95_low", "double"), ("ci95_high", "double"), ("p_binom", "double"),
@@ -741,11 +757,30 @@ class WallAsymmetryBands(TopoToolboxAlgorithm):
             "equal widths", "equal numbers of dolines (quantiles)"], 0)
         self.add_source("AREA", "Study area (polygons, optional)",
                         [SRC_POLYGON], optional=True)
+        p = QgsProcessingParameterField(
+            "ROSE_FIELD", "Rose diagrams: direction field (e.g. vec_az)",
+            "vec_az", "DOLINES",
+            Qgis.ProcessingFieldParameterDataType.Numeric, False, True)
+        self.addParameter(p)
+        self.add_bool("ROSE_AXIAL", "Directions are axes (0–180°, e.g. "
+                      "fer_az)", False)
+        p = QgsProcessingParameterField(
+            "ROSE_FILTER_FIELD", "Rose diagrams: use only dolines where",
+            "n_sig", "DOLINES",
+            Qgis.ProcessingFieldParameterDataType.Numeric, False, True)
+        self.addParameter(p)
+        self.add_number("ROSE_FILTER_MIN", "… is at least", 1.0)
+        self.add_number("ROSE_GROUPS", "Rose diagrams: groups of consecutive "
+                        "bands", 3, 1, integer=True)
         self.add_sink("OUTPUT", "Bands", SRC_POLYGON)
         self.add_sink("POINTS", "Dolines with band number (centroids)",
                       SRC_VECTOR_POINT, optional=True, default_on=False)
         self.add_file_out("PLOT", "Plot (PNG)", "PNG files (*.png)")
         self.add_file_out("PLOT_CSV", "Band table (CSV)", "CSV files (*.csv)")
+        self.add_file_out("ROSE_PLOT", "Rose diagrams by groups of bands "
+                          "(PNG)", "PNG files (*.png)")
+        self.add_file_out("ROSE_CSV", "Rose diagram statistics (CSV)",
+                          "CSV files (*.csv)")
 
     def canExecute(self):
         return True, ""
@@ -772,6 +807,21 @@ class WallAsymmetryBands(TopoToolboxAlgorithm):
         if i_n < 0 or i_s < 0:
             raise QgsProcessingException("Choose the N and S slope fields.")
         i_v, i_g = field("VALID_FIELD"), field("SIG_FIELD")
+
+        def rose_field(name, what):
+            v = self.parameterAsString(parameters, name, context)
+            if v and fields.indexOf(v) < 0:
+                feedback.pushWarning(
+                    "Field '{}' not found in the dolines layer: {}."
+                    .format(v, what))
+            return fields.indexOf(v) if v else -1
+
+        i_r = rose_field("ROSE_FIELD", "no rose diagrams")
+        i_f = rose_field("ROSE_FILTER_FIELD", "all dolines are used in the "
+                         "rose diagrams") if i_r >= 0 else -1
+        f_min = self.parameterAsDouble(parameters, "ROSE_FILTER_MIN",
+                                       context)
+        axial = self.parameterAsBool(parameters, "ROSE_AXIAL", context)
         nb = self.parameterAsInt(parameters, "N_BANDS", context)
         az = math.radians(self.parameterAsDouble(parameters, "DIRECTION",
                                                  context))
@@ -800,7 +850,10 @@ class WallAsymmetryBands(TopoToolboxAlgorithm):
             if i_v >= 0:
                 valid = valid and num(a[i_v]) == 1
             sig = i_g >= 0 and num(a[i_g]) == 1
-            pts.append((p.x(), p.y(), sn, ss, valid, sig))
+            r_az = num(a[i_r]) if i_r >= 0 else float("nan")
+            if i_f >= 0 and not num(a[i_f]) >= f_min:
+                r_az = float("nan")
+            pts.append((p.x(), p.y(), sn, ss, valid, sig, r_az))
         if not pts:
             raise QgsProcessingException("The dolines layer has no features.")
         P = np.array([(x, y) for x, y, *_ in pts])
@@ -844,6 +897,10 @@ class WallAsymmetryBands(TopoToolboxAlgorithm):
         else:
             edges = np.linspace(lo, hi, nb + 1)
         band = karst.band_index(s_along, edges)
+        groups = karst.split_groups(nb, self.parameterAsInt(
+            parameters, "ROSE_GROUPS", context))
+        group_of = {b: g + 1 for g, members in enumerate(groups)
+                    for b in members}
 
         rows = []
         valid = np.array([p[4] for p in pts])
@@ -861,7 +918,8 @@ class WallAsymmetryBands(TopoToolboxAlgorithm):
                 from scipy.stats import binomtest
                 p_b = float(binomtest(n_n, nv, 0.5).pvalue)
             rows.append({
-                "band": b, "lim_from": float(edges[b - 1]),
+                "band": b, "group": group_of[b],
+                "lim_from": float(edges[b - 1]),
                 "lim_to": float(edges[b]), "n_dolines": int(inb.sum()),
                 "n_valid": nv, "n_n_steep": n_n, "n_s_steep": n_s,
                 "n_equal": nv - n_n - n_s,
@@ -896,18 +954,20 @@ class WallAsymmetryBands(TopoToolboxAlgorithm):
             sink.addFeature(f)
         results = {"OUTPUT": dest}
 
-        pfields = make_fields([("band", "int"), ("slp_n", "double"),
+        pfields = make_fields([("band", "int"), ("group", "int"),
+                               ("slp_n", "double"),
                                ("slp_s", "double"), ("d_ns", "double"),
                                ("valid", "int"), ("steeper", "string"),
-                               ("sig", "int")])
+                               ("sig", "int"), ("rose_az", "double")])
         psink, pdest = self.sink(parameters, "POINTS", context, pfields,
                                  Qgis.WkbType.Point, crs)
         if psink is not None:
-            for (x, y, sn, ss, v, sg), b, d in zip(pts, band, dns):
+            for (x, y, sn, ss, v, sg, ra), b, d in zip(pts, band, dns):
                 st = ("N" if d > 0 else "S" if d < 0 else "=") if v else ""
                 psink.addFeature(point_feature(pfields, x, y, [
-                    int(b), py_value(sn, "double"), py_value(ss, "double"),
-                    py_value(d, "double"), int(v), st, int(sg)]))
+                    int(b), group_of[int(b)], py_value(sn, "double"),
+                    py_value(ss, "double"), py_value(d, "double"), int(v),
+                    st, int(sg), py_value(ra, "double")]))
             results["POINTS"] = pdest
 
         csv_path = self.file_path(parameters, "PLOT_CSV", context)
@@ -947,7 +1007,103 @@ class WallAsymmetryBands(TopoToolboxAlgorithm):
                       ncol=3, fontsize=8, frameon=False)
             save_figure(fig, plot)
             results["PLOT"] = plot
+        if i_r >= 0:
+            self._roses(parameters, context, feedback, results, pts, band,
+                        groups, axial, math.degrees(az))
         return results
+
+    def _roses(self, parameters, context, feedback, results, pts, band,
+               groups, axial, direction):
+        """Rose diagrams and circular statistics by groups of bands."""
+        r_az = np.array([p[6] for p in pts])
+        field = self.parameterAsString(parameters, "ROSE_FIELD", context)
+        sets = [("All bands", "all", groups[0][0], groups[-1][-1],
+                 np.ones(len(pts), bool))]
+        if len(groups) > 1:
+            for g, members in enumerate(groups):
+                if len(members) > 1:
+                    name = "Group {}: bands {}–{}".format(
+                        g + 1, members[0], members[-1])
+                else:
+                    name = "Group {}: band {}".format(g + 1, members[0])
+                if g == 0:
+                    name += " ({})".format(_compass(direction + 180.0))
+                elif g == len(groups) - 1:
+                    name += " ({})".format(_compass(direction))
+                sets.append((name, str(g + 1), members[0], members[-1],
+                             np.isin(band, members)))
+        width = 10.0
+        period = 180.0 if axial else 360.0
+        n_bins = int(period / width)
+        head = ["group", "label", "band_from", "band_to", "n_dolines",
+                "n_used", "mean_dir", "r", "circ_sd", "rayleigh_z",
+                "p_rayleigh"]
+        bin_keys = ["n_{:03d}".format(int(k * width)) for k in range(n_bins)]
+        cols = OrderedDict((k, []) for k in head + bin_keys)
+        stats = []
+        for label, gid, b0, b1, mask in sets:
+            vals = r_az[mask]
+            vals = vals[np.isfinite(vals)] % period
+            st = karst.circular_stats(vals, axial)
+            stats.append((label, vals, st))
+            counts = np.histogram(vals, bins=n_bins, range=(0, period))[0]
+            for key, v in zip(head, [
+                    gid, label, int(b0), int(b1), int(mask.sum()), st["n"],
+                    st["mean"], st["r"], st["circ_sd"], st["z"], st["p"]]):
+                cols[key].append(None if isinstance(v, float) and
+                                 not np.isfinite(v) else v)
+            for key, c in zip(bin_keys, counts):
+                cols[key].append(int(c))
+            feedback.pushInfo(
+                "{}: n = {}, mean direction {}, R = {}, Rayleigh p = {}"
+                .format(label, st["n"], _fmt(st["mean"], "{:.0f}°"),
+                        _fmt(st["r"], "{:.2f}"), _fmt(st["p"], "{:.3g}")))
+        csv_path = self.file_path(parameters, "ROSE_CSV", context)
+        if csv_path:
+            write_csv(csv_path, cols)
+            results["ROSE_CSV"] = csv_path
+        plot = self.file_path(parameters, "ROSE_PLOT", context)
+        if not plot:
+            return
+        from matplotlib.figure import Figure
+        from matplotlib.backends.backend_agg import FigureCanvasAgg
+        n_pan = len(stats)
+        ncols = min(n_pan, 4)
+        nrows = int(math.ceil(n_pan / float(ncols)))
+        fig = Figure(figsize=(3.8 * ncols, 4.8 * nrows + 0.7), dpi=120)
+        FigureCanvasAgg(fig)
+        for k, (label, vals, st) in enumerate(stats):
+            ax = fig.add_subplot(nrows, ncols, k + 1, projection="polar")
+            rose(ax, vals, axial, label, "0.55" if k == 0 else "tab:red")
+            if st["n"] >= 2 and np.isfinite(st["mean"]):
+                top = ax.get_ylim()[1]
+                ends = [st["mean"]] + ([st["mean"] + 180.0] if axial else [])
+                for e in ends:
+                    ax.annotate("", xy=(math.radians(e), st["r"] * top),
+                                xytext=(0.0, 0.0), arrowprops=dict(
+                                    arrowstyle="-|>", color="black",
+                                    lw=1.6))
+            ax.text(0.5, -0.12, "mean {}, R = {}\nRayleigh p = {}".format(
+                _fmt(st["mean"], "{:.0f}°"), _fmt(st["r"], "{:.2f}"),
+                _fmt(st["p"], "{:.3g}")), transform=ax.transAxes,
+                ha="center", va="top", fontsize=8.5)
+        filt = self.parameterAsString(parameters, "ROSE_FILTER_FIELD",
+                                      context)
+        names = self.parameterAsSource(parameters, "DOLINES",
+                                       context).fields().names()
+        note = ""
+        if filt and filt in names:
+            note = ", dolines with {} ≥ {:g}".format(
+                filt, self.parameterAsDouble(parameters, "ROSE_FILTER_MIN",
+                                             context))
+        fig.suptitle("{}{}{}  (arrow: mean direction, length = R)".format(
+            field, " (axes)" if axial else "", note), fontsize=11)
+        fig.tight_layout(rect=(0, 0.02, 1, 0.94), h_pad=5.0)
+        folder = os.path.dirname(plot)
+        if folder and not os.path.isdir(folder):
+            os.makedirs(folder, exist_ok=True)
+        fig.savefig(plot)
+        results["ROSE_PLOT"] = plot
 
 
 ALGORITHMS = [DetectDolines, DolineMorphometry, WallAsymmetryBands]
